@@ -60,6 +60,21 @@
   const repIc = () => tic('rep', 'rep');
   // Games with six rarity decks name the deck every invitation comes from.
   const ladder = () => !!(S && S.ladder);
+  // Rarity as a badge: a pebble, a diamond, a cut gem, a star, a crown and a sunburst, in the rarity's colour.
+  const RARITY_SHAPE = {
+    1: '<circle cx="12" cy="12" r="6"/>',
+    2: '<path d="M12 3l7 9-7 9-7-9z"/>',
+    3: '<path d="M7 4h10l5 6-10 11L2 10z"/><path d="M2 10h20M8 4l4 17M16 4l-4 17" fill="none" stroke="#0007" stroke-width="1"/>',
+    4: '<path d="M12 2l3 7 7.500.600-5.700 5 1.800 7.400L12 18l-6.600 4 1.800-7.400-5.700-5L9 9z"/>',
+    5: '<path d="M3 18l-1-11 5.500 5L12 4l4.500 8L22 7l-1 11z"/><rect x="3" y="19.500" width="18" height="2" rx="1"/>',
+    6: '<path d="M12 1l2.500 6.500L21 5l-2.500 6.500L23 12l-4.500.500L21 19l-6.500-2.500L12 23l-2.500-6.500L3 19l2.500-6.500L1 12l4.500-.500L3 5l6.500 2.500z"/><circle cx="12" cy="12" r="3" fill="#0008"/>',
+  };
+  function rarityIcon(g) {
+    const r = g.rarity || (g.tier === 2 ? 3 : g.tier === 1 ? 1 : 0);
+    const name = g.rarity ? T.rarities[g.rarity - 1] : g.tier === 0 ? 'Family' : g.tier === 2 ? T.words.noble : T.words.common;
+    const body = r ? RARITY_SHAPE[r] : '<path d="M12 3l9 8h-3v9h-4v-6h-4v6H6v-9H3z"/>';
+    return `<span class="rico r${r}" title="${esc(name)}"><svg viewBox="0 0 24 24" aria-hidden="true">${body}</svg></span>`;
+  }
   const rarityTag = r => `<span class="rr r${r}">${T.rarities[r - 1]}</span>`;
   const drawText = (r, n) => `<span class="nw">${ic('envelope')}${n}</span> ${rarityTag(r)}`;
   const words = text => (ladder() ? text.replace('noble guests', 'rare-or-better heroes').replace('a noble guest', 'a rare hero') : text)
@@ -104,6 +119,7 @@
       const { cat, ...rest } = o.at;
       bits.push(`<span class="at" title="Only when sent to a ${T.categories[cat][0]}">${T.categories[cat][1]} at a ${T.categories[cat][0]}: ${effects(Object.assign({ rarity: o.rarity }, rest))}</span>`);
     }
+    if (o.boost) bits.push(`+${o.boost.n} 🎲 at a ${T.categories[o.boost.cat][0]}`);
     if (o.fair) bits.push(`${ic('tent')}Future ${T.events.fair[0]}s produce 300 coin and 2 ${T.words.rep}`);
     if (o.pick) bits.push(`${ic('cards')}draw 2 ${T.words.common}, keep 1`);
     if (o.match) bits.push(`+${o.match} ${T.words.rep} beside ${T.factions.B[1]} ${ladder() ? 'rare+' : T.words.noble}`);
@@ -200,8 +216,7 @@
   function aptCol(g) {
     let out = '';
     if (g.any) {
-      const b = g.boost, name = T.categories[b.cat][0];
-      out = `<span class="aptany" title="Goes on any kind of tile">∞</span><span class="aptboost" title="+${b.n} dice at a ${name}">${tic(b.cat)}<b>+${b.n}</b></span>`;
+      out = `<span class="aptany" title="Goes on any kind of tile">∞</span>`;
     } else {
       const a = g.apt || {};
       out = Object.keys(APT_CATS).filter(k => a[k] > 0).map(k => Array.from({ length: a[k] }, () =>
@@ -222,7 +237,7 @@
       <div class="corner"><span class="side" title="${T.factions[g.faction][0]}">${tic(g.faction)}</span>
         <span title="${trials() ? `Rolls ${E.diceOf(g)} ${E.diceOf(g) === 1 ? 'die' : 'dice'}${g.boost ? `, +${g.boost.n} at a ${T.categories[g.boost.cat][0]}` : ''}` : `${T.words.rep} level needed`}">${trials() ? `${E.diceOf(g)}<small>🎲</small>` : g.req || g.level}</span>
 </div>${trials() ? aptCol(g) : ''}
-      ${zoomBtn(artId(g, house), name)}
+      ${rarityIcon(g)}
       <div class="plaque">${flag ? `<div class="flag">${flag}</div>` : ''}<header>${esc(name)}</header>${g.rarity ? rarityTag(g.rarity) : ''}
         <p>${reqs}${effects(g) || '—'}</p></div>${vpSeal(g.vp)}${cls.includes('chosen') ? `<span class="tick">${ic('check')}</span>` : ''}${extra}</div>`;
   }

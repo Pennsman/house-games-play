@@ -396,3 +396,7 @@ details .hand { padding-top:4px; }
 .reqs span { display:inline-grid; place-items:center; width:19px; height:19px; border-radius:50%; background:#0008; }
 .reqs .ic { width:12px; height:12px; margin:0; }
 .reqs .miss { outline:2px solid #e8707a; }
+
+.rico { position:absolute; top:7px; right:7px; z-index:2; width:28px; height:28px; border-radius:50%; display:grid; place-items:center; background:rgba(10,8,16,.78); border:1.5px solid var(--rare,#c4c4cc); box-shadow:0 0 8px color-mix(in srgb,var(--rare,#c4c4cc) 45%,transparent); }
+.rico svg { width:17px; height:17px; fill:var(--rare,#c4c4cc); }
+.rico.r0 { --rare:#d8c58a; }

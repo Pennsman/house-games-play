@@ -519,7 +519,8 @@
     p.money -= cost;
     p.tiles.push(t);
     if (t.def.perk === 'deputy') p.staff.push({ uid: ++s.uid, role: 'deputy', zone: 'ready' });
-    if (where === 'market') { fillMarket(s); sortMarket(s); }
+    // The market is a conveyor: tiles above the one bought slide down a slot and the new tile enters at the top.
+    if (where === 'market') fillMarket(s);
     s.bought++;
     log(s, 'buy', { player: s.current, tile: t.def.id, cost });
     return true;
