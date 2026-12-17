@@ -50,6 +50,13 @@
     const next = then ? artSrc(then, theme) : '';
     return `<img class="art ${cls}" src="${artSrc(id, theme)}" alt="" draggable="false" ${next ? `data-then="${next}" onerror="if(this.dataset.then){this.src=this.dataset.then;this.dataset.then='';}else this.remove()"` : 'onerror="this.remove()"'}>`;
   };
+  // Tiles: a flip arrow that shows the other side large; tap the picture to put it away.
+  function flipBtn(t, d) {
+    const front = tileArt(d.id), name = tileName(d);
+    const other = !d.back ? front : t.flipped ? front : `${front}-done`;
+    const label = !d.back ? name : `${name} (${t.flipped ? 'before' : 'improved'})`;
+    return `<button class="zoom flipbtn" data-act="zoom" data-flip="${d.back ? 1 : ''}" data-id="${other}" data-name="${esc(label)}" aria-label="Flip ${esc(name)} to see its other side">${ic('flip')}</button>`;
+  }
   const zoomBtn = (id, name) => `<button class="zoom" data-act="zoom" data-id="${id}" data-name="${esc(name)}" aria-label="View picture of ${esc(name)}">${ic('expand')}</button>`;
 
   const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -76,7 +83,9 @@
     return `<span class="rico r${r}" title="${esc(name)}"><svg viewBox="0 0 24 24" aria-hidden="true">${body}</svg></span>`;
   }
   const rarityTag = r => `<span class="rr r${r}">${T.rarities[r - 1]}</span>`;
-  const drawText = (r, n) => `<span class="nw">${ic('envelope')}${n}</span> ${rarityTag(r)}`;
+  // A small rarity badge for card text: "2 [gem]" means two cards of that rarity.
+  const rarityGlyph = (r, name) => `<span class="rii r${r}" title="${esc(name || T.rarities[r - 1])}"><svg viewBox="0 0 24 24" aria-hidden="true">${RARITY_SHAPE[r]}</svg></span>`;
+  const drawText = (r, n) => `<span class="nw">${n}</span>${rarityGlyph(r)}`;
   const words = text => (ladder() ? text.replace('noble guests', 'rare-or-better heroes').replace('a noble guest', 'a rare hero') : text)
     .replace(/£(\d+)/g, (_, n) => coin(n))
     .replace(/\{(\w+)\}/g, (_, k) => (k === 'rep' ? T.words.rep : k === 'relic' ? T.categories.relic[0] : (T.factions[k] || T.categories[k])[0]));
@@ -104,8 +113,8 @@
     if (o.money < 0) bits.push(`<span class="bad">costs ${coin(-o.money)}</span>`);
     if (o.rep > 0) bits.push(`+${o.rep} ${repIc()}${T.words.rep}`);
     if (o.rep < 0) bits.push(`<span class="bad">${o.rep} ${repIc()}${T.words.rep}</span>`);
-    if (o.invite) bits.push(ladder() ? drawText(1, o.invite) : `${ic('envelope')}${o.invite} ${T.words.common}`);
-    if (o.noble) bits.push(ladder() ? drawText(at.level ? E.nobleRarity(at.level) : 3, o.noble) : `${ic('sealed')}${o.noble} ${T.words.noble}`);
+    if (o.invite) bits.push(ladder() ? drawText(1, o.invite) : `<span class="nw">${o.invite}</span>${rarityGlyph(1, T.words.common)}`);
+    if (o.noble) bits.push(ladder() ? drawText(at.level ? E.nobleRarity(at.level) : 3, o.noble) : `<span class="nw">${o.noble}</span>${rarityGlyph(3, T.words.noble)}`);
     if (o.same) bits.push(drawText(o.rarity, o.same));
     if (o.up) bits.push(drawText(o.rarity + 1, o.up));
     if (o.leap) bits.push(`${drawText(o.rarity + 2, o.leap)} <i>(skip)</i>`);
@@ -119,7 +128,7 @@
       const { cat, ...rest } = o.at;
       bits.push(`<span class="at" title="Only when sent to a ${T.categories[cat][0]}">${T.categories[cat][1]} at a ${T.categories[cat][0]}: ${effects(Object.assign({ rarity: o.rarity }, rest))}</span>`);
     }
-    if (o.boost) bits.push(`+${o.boost.n} 🎲 at a ${T.categories[o.boost.cat][0]}`);
+    if (o.boost && trials()) bits.push(`<span title="+${o.boost.n} dice at a ${T.categories[o.boost.cat][0]}">${tic(o.boost.cat)}: +${o.boost.n} ${ic('die')}</span>`);
     if (o.fair) bits.push(`${ic('tent')}Future ${T.events.fair[0]}s produce 300 coin and 2 ${T.words.rep}`);
     if (o.pick) bits.push(`${ic('cards')}draw 2 ${T.words.common}, keep 1`);
     if (o.match) bits.push(`+${o.match} ${T.words.rep} beside ${T.factions.B[1]} ${ladder() ? 'rare+' : T.words.noble}`);
@@ -186,7 +195,7 @@
     }
     return `<div class="tile c-${d.cat} ${t.flipped ? 'flipped' : ''} ${cls}" data-tile="${t.uid}" ${action}>
       <div class="scene"><span class="glyph">${tic(d.cat)}</span>${art(sideArt(t), '', T, tileArt(d.id))}
-        <b class="lvl" title="${trials() && !d.perk && d.cat !== 'relic' ? `Heroes must roll ${d.level} six${d.level > 1 ? 'es' : ''}` : `${T.words.rep} level needed`}">${d.level}${trials() && !d.perk && d.cat !== 'relic' ? '<small>🎲</small>' : ''}</b>${zoomBtn(sideArt(t), tileName(d))}
+        <b class="lvl" title="${trials() && !d.perk && d.cat !== 'relic' ? `Heroes must roll ${d.level} six${d.level > 1 ? 'es' : ''}` : `${T.words.rep} level needed`}">${d.level}${trials() && !d.perk && d.cat !== 'relic' ? ic('die', 'tiny') : ''}</b>${flipBtn(t, d)}
         <header><span class="emblem" title="${T.categories[d.cat][0]}">${tic(d.cat)}</span><span>${esc(tileName(d))}</span></header></div>
       ${flag ? `<div class="flag">${flag}</div>` : ''}
       <div class="info">${body}<footer><span class="seals">${vpSeal(vp)}${back === null ? '' : flipSeal(back)}</span>${priceTag === null ? '' : `<span class="price">${coin(priceTag)}</span>`}</footer></div></div>`;
@@ -219,8 +228,8 @@
       out = `<span class="aptany" title="Goes on any kind of tile">∞</span>`;
     } else {
       const a = g.apt || {};
-      out = Object.keys(APT_CATS).filter(k => a[k] > 0).map(k => Array.from({ length: a[k] }, () =>
-        `<span class="aptic" title="${T.categories[APT_CATS[k]][0]}s: ${a[k]} of 3 (${APT_WHY[k]})">${tic(APT_CATS[k])}</span>`).join('')).join('');
+      out = Object.keys(APT_CATS).filter(k => a[k] > 0).map(k =>
+        `<span class="aptic" title="${T.categories[APT_CATS[k]][0]}s (${APT_WHY[k]})">${tic(APT_CATS[k])}</span>`).join('');
       if (!out) out = '<span class="aptic none" title="Will not go on quests, delves or battles">–</span>';
     }
     return `<div class="aptcol">${out}</div>`;
@@ -230,12 +239,12 @@
     const role = aideOf(g);
     const gap = r => (missing.includes(r) ? 'miss' : '');
     // Servants the hero needs go in front of the payout: "icon: payout".
-    const need = [g.service ? role : null, g.escort].filter(Boolean);
+    const need = [...new Set([g.service ? role : null, g.escort].filter(Boolean))];   // never the same icon twice
     const reqs = need.length ? `<span class="reqs">${need.map(r => `<span class="${gap(r)}" title="Needs: ${roleName(r)}">${tic(r)}</span>`).join('')}</span>: ` : '';
     return `<div class="guest tier${g.tier} f${g.faction} ${g.rarity ? `r${g.rarity}` : ''} ${cls}" data-guest="${g.uid || ''}" ${action}>
       <span class="glyph">${icon}</span>${art(artId(g, house), 'portrait')}
       <div class="corner"><span class="side" title="${T.factions[g.faction][0]}">${tic(g.faction)}</span>
-        <span title="${trials() ? `Rolls ${E.diceOf(g)} ${E.diceOf(g) === 1 ? 'die' : 'dice'}${g.boost ? `, +${g.boost.n} at a ${T.categories[g.boost.cat][0]}` : ''}` : `${T.words.rep} level needed`}">${trials() ? `${E.diceOf(g)}<small>🎲</small>` : g.req || g.level}</span>
+        <span title="${trials() ? `Rolls ${E.diceOf(g)} ${E.diceOf(g) === 1 ? 'die' : 'dice'}${g.boost ? `, +${g.boost.n} at a ${T.categories[g.boost.cat][0]}` : ''}` : `${T.words.rep} level needed`}">${trials() ? `${E.diceOf(g)}${ic('die', 'tiny')}` : g.req || g.level}</span>
 </div>${trials() ? aptCol(g) : ''}
       ${rarityIcon(g)}
       <div class="plaque">${flag ? `<div class="flag">${flag}</div>` : ''}<header>${esc(name)}</header>${g.rarity ? rarityTag(g.rarity) : ''}
@@ -420,7 +429,7 @@
       const preview = effects({ money: r.money - r.cost, rep: r.rep + r.bonus - r.repLoss, draw: r.draw, invite: r.invite, noble: r.noble, dismiss: r.dismiss, pick: r.pick, hire: r.hire, recruits: r.recruit });
       note = `You will get: ${preview || 'the improved tile'}`;
       if (r.bonus) note += ` <span class="good">(includes +${r.bonus} bonus)</span>`;
-      if (c.need > 0) note += `<br><b>🎲 Roll ${c.dice} dice, need ${c.need} six${c.need > 1 ? 'es' : ''}: ${Math.round(c.odds * 100)}% chance.</b> <small>Fail and the tile gives nothing; the ${T.words.guests} still pay out.</small>`;
+      if (c.need > 0) note += `<br><b>${ic('die')} Roll ${c.dice} dice, need ${c.need} six${c.need > 1 ? 'es' : ''}: ${Math.round(c.odds * 100)}% chance.</b> <small>Fail and the tile gives nothing; the ${T.words.guests} still pay out.</small>`;
       const chosen = c.assign.map(a => roleName(a.staff.role)).join(', ');
       if (chosen) note += `<br><small>${T.words.servants}: ${chosen}</small>`;
     } else {
@@ -472,13 +481,53 @@
       `<li>${rarityTag(i + 1)} <span>${S.decks[`r${i + 1}`].length} left</span></li>`).join('')}</ul>`;
   }
 
+  // The dice were decided when the heroes were sent; the player taps them and watches them settle.
+  let rolling = { key: '' };
   function rollPanel() {
-    const r = S.lastRoll, p = S.players[r.player];
-    return `<div class="modal"><div class="rolled"><h2>${r.ok ? 'Success!' : 'The roll fails'}</h2>
-      <p>${esc(p.name)} at ${esc(T.tiles[r.tile])}: ${r.sixes} six${r.sixes === 1 ? '' : 'es'}, needed ${r.need}.</p>
-      <div class="dice">${r.dice.map(d => `<i class="die ${d === 6 ? 'six' : ''}">${d}</i>`).join('')}</div>
-      <p>${r.ok ? 'The tile pays out.' : `The tile gives nothing, but the ${T.words.guests} still pay out.`}</p>
-      <div class="row"><button class="primary" data-act="rollOk">Continue</button></div></div></div>`;
+    const r = S.lastRoll, p = S.players[r.player], key = String(S.log.length);
+    if (rolling.key !== key) rolling = { key, started: false, done: false, faces: r.dice.map(() => 0), landed: r.dice.map(() => false) };
+    const face = i => (rolling.landed[i] ? r.dice[i] : rolling.started ? rolling.faces[i] : '?');
+    const head = !rolling.done ? `${esc(p.name)} at ${esc(T.tiles[r.tile])}` : r.ok ? 'Success!' : 'The roll fails';
+    return `<div class="modal"><div class="rolled"><h2>${head}</h2>
+      <p>${rolling.done ? `${r.sixes} six${r.sixes === 1 ? '' : 'es'}, needed ${r.need}.` : `Needs ${r.need} six${r.need > 1 ? 'es' : ''}.`}</p>
+      <div class="dice ${rolling.started ? '' : 'ready'}" data-roll="1">${r.dice.map((d, i) => `<i class="die ${rolling.landed[i] && d === 6 ? 'six' : ''} ${rolling.started && !rolling.landed[i] ? 'tumble' : ''}" data-i="${i}">${face(i)}</i>`).join('')}</div>
+      <p>${rolling.done ? (r.ok ? 'The tile pays out.' : `The tile gives nothing, but the ${T.words.guests} still pay out.`) : rolling.started ? 'Rolling…' : '<b>Tap the dice to roll them.</b>'}</p>
+      <div class="row"><button class="primary" data-act="rollOk" ${rolling.done ? '' : 'disabled'}>Continue</button></div></div></div>`;
+  }
+  let audio = null;
+  function ping() {
+    try {
+      audio = audio || new (window.AudioContext || window.webkitAudioContext)();
+      const t = audio.currentTime;
+      [880, 1318.5, 1760].forEach((f, i) => {
+        const o = audio.createOscillator(), g = audio.createGain(), at = t + i * 0.07;
+        o.type = 'sine'; o.frequency.value = f;
+        g.gain.setValueAtTime(0.0001, at); g.gain.exponentialRampToValueAtTime(0.22, at + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, at + 0.55);
+        o.connect(g); g.connect(audio.destination); o.start(at); o.stop(at + 0.6);
+      });
+    } catch (e) { /* no sound */ }
+  }
+  function startRoll() {
+    const r = S && S.lastRoll;
+    if (!r || rolling.started) return;
+    rolling.started = true;
+    const dieEl = i => document.querySelector(`.die[data-i="${i}"]`);
+    document.querySelector('.dice')?.classList.remove('ready');
+    r.dice.forEach((value, i) => {
+      const spin = setInterval(() => {
+        rolling.faces[i] = 1 + Math.floor(Math.random() * 6);
+        const el = dieEl(i); if (el) el.textContent = rolling.faces[i];
+      }, 70);
+      setTimeout(() => {
+        clearInterval(spin);
+        rolling.landed[i] = true;
+        const el = dieEl(i);
+        if (el) { el.textContent = value; el.classList.remove('tumble'); if (value === 6) { el.classList.add('six'); burst(middle(el), 14); } }
+        if (value === 6) ping();
+        if (rolling.landed.every(Boolean)) { rolling.done = true; setTimeout(draw, 350); }
+      }, 500 + Math.random() * 2000);
+    });
+    draw();
   }
 
   function queuePanel() {
@@ -757,7 +806,7 @@
       // Rivals take the families nobody picked.
       const rivalNames = T.houses ? setup.houses.slice(setup.humans).map(h => T.houses[h].name) : ['Oakford', 'Copper Ferry', 'Highmill'];
       for (let i = 0; i < setup.opponents; i++) players.push({ name: rivalNames[i], ai: true });
-      S = E.createGame({ players, ladder: !!T.ladder, trials: !!T.trials });
+      S = E.createGame({ players, ladder: !!T.ladder, trials: !!T.trials, tileCats: T.tileCats || null });
       S.humans = setup.humans;
       if (T.houses) S.players.forEach((p, i) => {
         p.house = setup.houses[i];
@@ -814,10 +863,10 @@
   };
 
   // Full-size picture. The computer players wait while it is open.
-  function zoom(id, name) {
+  function zoom(id, name, flip) {
     clearTimeout(timer);
     const box = document.createElement('div');
-    box.className = 'lightbox';
+    box.className = `lightbox ${flip ? 'flip' : ''}`;
     const theme = T || themeFor(setup.theme);
     const base = id.endsWith('-done') ? artSrc(id.slice(0, -5), theme) : '';
     box.innerHTML = `<figure><img src="${artSrc(id, theme)}" alt="${esc(name)}" ${base ? `data-then="${base}"` : ''} onerror="if(this.dataset.then){this.src=this.dataset.then;this.dataset.then='';}else this.replaceWith('Not painted yet')"><figcaption>${esc(name)}</figcaption></figure>`;
@@ -829,9 +878,10 @@
   }
 
   app.addEventListener('click', ev => {
+    if (ev.target.closest('[data-roll]')) return startRoll();
     const el = ev.target.closest('[data-act]');
     if (!el) return;
-    if (el.dataset.act === 'zoom') return zoom(el.dataset.id, el.dataset.name);
+    if (el.dataset.act === 'zoom') return zoom(el.dataset.id, el.dataset.name, !!el.dataset.flip);
     if (el.disabled) return;
     // Rewards rise from the tile being used; anything else from the thing clicked.
     const from = el.dataset.act === 'host' ? document.querySelector(`[data-tile="${ui.tile}"]`) : el;

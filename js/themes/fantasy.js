@@ -14,6 +14,8 @@
     shelves: [['Quests, delves and battles', ['hall', 'sport', 'grand']], ['Your town', ['land', 'craft', 'relic']]],
     // Six hero decks instead of two.
     ladder: true,
+    // The Missing Patrol is a battle here (it needs the cook, as before).
+    tileCats: { start_dinner: 'grand' },
     rarities: ['Common', 'Uncommon', 'Rare', 'Epic', 'Legendary', 'Mythic'],
     art: [['storm-oil', 'Storm and Lamplight'], ['war-table', 'War Table']],
     events: {

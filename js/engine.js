@@ -59,7 +59,11 @@
   const deckOf = (s, g) => (s.ladder ? `r${g.rarity}` : g.tier === 2 ? 'noble' : 'casual');
   const starterDeck = s => (s.ladder ? 'r1' : 'casual');
   // Trials games may ask fewer of a faction on some tiles (def.trials).
-  const tileInst = (s, def) => ({ uid: ++s.uid, def: s.trials && def.trials ? Object.assign({}, def, def.trials) : def, flipped: false });
+  // An edition may also file a tile under another kind (`tileCats`, e.g. the Missing Patrol is a battle in Hearth & Hero).
+  const tileInst = (s, def) => {
+    const o = Object.assign({}, s.trials && def.trials, s.tileCats && s.tileCats[def.id] ? { cat: s.tileCats[def.id] } : null);
+    return { uid: ++s.uid, def: Object.keys(o).length ? Object.assign({}, def, o) : def, flipped: false };
+  };
   // A flipped tile whose back is `final` is finished: it stays in play for its effect but is never hosted again.
   const done = t => !!(t.flipped && t.def.back && t.def.back.final);
   const NOTHING = { vp: 0, money: 0, rep: 0, invite: 0, noble: 0, dismiss: 0 };
@@ -67,8 +71,8 @@
 
   function addPips(p, n) { p.pips = Math.max(0, Math.min(MAX_PIPS, p.pips + n)); }
 
-  function createGame({ players, seed = Date.now() % 2147483647, ladder = false, trials = false }) {
-    const s = { seed, uid: 0, round: 1, current: 0, first: 0, phase: 'action', queue: [], log: [], bought: 0, refreshed: false, gossiped: false, over: false, ladder, trials };
+  function createGame({ players, seed = Date.now() % 2147483647, ladder = false, trials = false, tileCats = null }) {
+    const s = { seed, uid: 0, round: 1, current: 0, first: 0, phase: 'action', queue: [], log: [], bought: 0, refreshed: false, gossiped: false, over: false, ladder, trials, tileCats };
     const roster = ladder ? C.LADDER : C.GUESTS;
     const inDeck = key => shuffle(s, roster.filter(g => deckOf(s, g) === key).map(g => card(s, g)));
     const casual = inDeck(starterDeck(s));
