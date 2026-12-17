@@ -257,7 +257,8 @@
   const APT = ['quest', 'delve', 'battle'];
   const AT_CAT = { hall: 'quest', sport: 'delve', grand: 'battle' };
   const hash = str => { let h = 2166136261; for (const c of str) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return () => { h = Math.imul(h ^ (h >>> 15), 2246822519); h ^= h >>> 13; return (h >>> 0) / 4294967296; }; };
-  const FAMILY_APT = { famHead: { battle: 2 }, famSpouse: { delve: 2 }, famChild: { quest: 2 }, famHeir: { quest: 1, delve: 1, battle: 1 } };
+  // The family goes on any kind of tile (`any`), rolling one die, plus 3 more on the kind each is good at.
+  const FAMILY_BOOST = { famHead: 'grand', famSpouse: 'land', famHeir: 'sport', famChild: 'hall' };
   const STARTER_APT = { cA0: { battle: 2 }, cA1: { delve: 1, battle: 1 }, cA2: { quest: 1 }, cA3: { battle: 1, delve: 1 },
     cB0: { quest: 2 }, cB1: { quest: 1, delve: 1 }, cB2: { battle: 1 }, cB3: { quest: 1, delve: 2 } };
   const WEIGHT = { A: { quest: 0.4, delve: 0.65, battle: 0.9 }, B: { quest: 0.85, delve: 0.55, battle: 0.35 } };
@@ -276,7 +277,7 @@
   };
   const clean = o => Object.fromEntries(Object.entries(o).filter(([, n]) => n > 0));
   LADDER.forEach(g => { g.apt = clean(aptitudes(g)); });
-  FAMILY.forEach(g => { g.apt = FAMILY_APT[g.id]; g.dice = 3; });
+  FAMILY.forEach(g => { g.any = true; g.dice = 1; g.boost = { cat: FAMILY_BOOST[g.id], n: 3 }; });
   PATRONS.forEach(g => { g.apt = { quest: 2, delve: 2, battle: 2 }; g.dice = 4; });
   // A few tiles ask a little less of one faction in trials games, to make up for the new restriction.
   const TRIAL_SLOTS = { hall2: ['A', 'any', 'B'], hall3: ['B', 'any', 'A'], hall6: ['A', 'B', 'B', 'any', 'any'], grand3: ['B', 'any'],

@@ -165,9 +165,8 @@
       const f = E.face(t);
       vp = f.vp;
       if (!t.flipped && d.back) back = d.back.vp;
-      const roll = trials() && !E.done(t) ? `<small class="rollneed">🎲 needs ${d.level} six${d.level > 1 ? 'es' : ''}${E.APT_KEY[d.cat] ? ` · ${T.categories[d.cat][0]} heroes only` : ''}</small>` : '';
       const next = back !== null ? `<small class="next">Improves to ${effects(d.back, { level: d.level }) || 'the other side'}</small>` : '';
-      body = `${E.done(t) ? '' : needs(d, marks)}<p class="gain">${effects(f, { level: d.level }) || '—'}</p>${roll}${next}`;
+      body = `${E.done(t) ? '' : needs(d, marks)}<p class="gain">${effects(f, { level: d.level }) || '—'}</p>${next}`;
     }
     return `<div class="tile c-${d.cat} ${t.flipped ? 'flipped' : ''} ${cls}" data-tile="${t.uid}" ${action}>
       <div class="scene"><span class="glyph">${tic(d.cat)}</span>${art(sideArt(t), '', T, tileArt(d.id))}
@@ -198,25 +197,34 @@
   const trials = () => !!(S && S.trials);
   const APT_CATS = { quest: 'hall', delve: 'sport', battle: 'grand' };
   const APT_WHY = { quest: 'travel, time, commitment', delve: 'grit, greed, a quick eye', battle: 'bravery, combat experience, discipline' };
-  function aptRow(g) {
-    const a = g.apt || {};
-    const groups = Object.keys(APT_CATS).filter(k => a[k] > 0).map(k =>
-      `<span class="aptg" title="${T.categories[APT_CATS[k]][0]}s: ${a[k]} of 3 (${APT_WHY[k]})">${Array.from({ length: a[k] }, () => tic(APT_CATS[k])).join('')}</span>`).join('');
-    return `<div class="apt">${groups || '<em title="Will not go on quests, delves or battles">stays home</em>'}</div>`;
+  function aptCol(g) {
+    let out = '';
+    if (g.any) {
+      const b = g.boost, name = T.categories[b.cat][0];
+      out = `<span class="aptany" title="Goes on any kind of tile">∞</span><span class="aptboost" title="+${b.n} dice at a ${name}">${tic(b.cat)}<b>+${b.n}</b></span>`;
+    } else {
+      const a = g.apt || {};
+      out = Object.keys(APT_CATS).filter(k => a[k] > 0).map(k => Array.from({ length: a[k] }, () =>
+        `<span class="aptic" title="${T.categories[APT_CATS[k]][0]}s: ${a[k]} of 3 (${APT_WHY[k]})">${tic(APT_CATS[k])}</span>`).join('')).join('');
+      if (!out) out = '<span class="aptic none" title="Will not go on quests, delves or battles">–</span>';
+    }
+    return `<div class="aptcol">${out}</div>`;
   }
   function guestCard(g, { action = '', cls = '', extra = '', flag = '', missing = [], house = g.house } = {}) {
     const [name, icon] = person(g, house);
     const role = aideOf(g);
     const gap = r => (missing.includes(r) ? 'miss' : '');
+    // Servants the hero needs go in front of the payout: "icon: payout".
+    const need = [g.service ? role : null, g.escort].filter(Boolean);
+    const reqs = need.length ? `<span class="reqs">${need.map(r => `<span class="${gap(r)}" title="Needs: ${roleName(r)}">${tic(r)}</span>`).join('')}</span>: ` : '';
     return `<div class="guest tier${g.tier} f${g.faction} ${g.rarity ? `r${g.rarity}` : ''} ${cls}" data-guest="${g.uid || ''}" ${action}>
       <span class="glyph">${icon}</span>${art(artId(g, house), 'portrait')}
       <div class="corner"><span class="side" title="${T.factions[g.faction][0]}">${tic(g.faction)}</span>
-        <span title="${trials() ? `Rolls ${E.diceOf(g)} dice` : `${T.words.rep} level needed`}">${trials() ? `${E.diceOf(g)}<small>🎲</small>` : g.req || g.level}</span>
-        ${g.service ? `<span class="${gap(role)}" title="Needs: ${roleName(role)}">${tic(role)}</span>` : ''}
-        ${g.escort ? `<span class="${gap(g.escort)}" title="Needs: ${roleName(g.escort)}">${tic(g.escort)}</span>` : ''}</div>
+        <span title="${trials() ? `Rolls ${E.diceOf(g)} ${E.diceOf(g) === 1 ? 'die' : 'dice'}${g.boost ? `, +${g.boost.n} at a ${T.categories[g.boost.cat][0]}` : ''}` : `${T.words.rep} level needed`}">${trials() ? `${E.diceOf(g)}<small>🎲</small>` : g.req || g.level}</span>
+</div>${trials() ? aptCol(g) : ''}
       ${zoomBtn(artId(g, house), name)}
       <div class="plaque">${flag ? `<div class="flag">${flag}</div>` : ''}<header>${esc(name)}</header>${g.rarity ? rarityTag(g.rarity) : ''}
-        ${trials() ? aptRow(g) : ''}<p>${effects(g) || '—'}</p></div>${vpSeal(g.vp)}${cls.includes('chosen') ? `<span class="tick">${ic('check')}</span>` : ''}${extra}</div>`;
+        <p>${reqs}${effects(g) || '—'}</p></div>${vpSeal(g.vp)}${cls.includes('chosen') ? `<span class="tick">${ic('check')}</span>` : ''}${extra}</div>`;
   }
 
   // Every servant, grouped by when they can next work.

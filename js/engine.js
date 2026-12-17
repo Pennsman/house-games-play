@@ -18,8 +18,9 @@
   // Trials games (an alternate Hearth & Hero): no renown gates. Quests, delves and battles take only heroes with
   // an icon for that kind of work, and the tile's level is how many sixes the heroes' dice must show.
   const APT_KEY = { hall: 'quest', sport: 'delve', grand: 'battle' };
-  const willing = (s, def, g) => !s.trials || !APT_KEY[def.cat] || ((g.apt && g.apt[APT_KEY[def.cat]]) || 0) > 0;
-  const diceOf = g => (g.dice !== undefined ? g.dice : (g.req || g.level || 1));
+  // `any` (the family) goes anywhere; `boost` gives extra dice on one kind of tile.
+  const willing = (s, def, g) => !s.trials || !APT_KEY[def.cat] || g.any || ((g.apt && g.apt[APT_KEY[def.cat]]) || 0) > 0;
+  const diceOf = (g, def) => (g.dice !== undefined ? g.dice : (g.req || g.level || 1)) + (def && g.boost && g.boost.cat === def.cat ? g.boost.n : 0);
   // Chance that `n` dice show at least `k` sixes.
   function oddsOf(n, k) {
     if (k <= 0) return 1;
@@ -430,7 +431,7 @@
     if (p.money + r.money < r.cost) return { ok: false, why: 'money' };
     const out = { ok: true, tile, guests, assign: staff.assign, rewards: r };
     if (s.trials) {
-      out.dice = guests.reduce((n, g) => n + diceOf(g), 0);
+      out.dice = guests.reduce((n, g) => n + diceOf(g, tile.def), 0);
       out.need = open ? 0 : tile.def.level;
       out.odds = oddsOf(out.dice, out.need);
     }
