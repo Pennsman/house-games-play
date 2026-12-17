@@ -1,0 +1,822 @@
+// Browser interface. Draws the engine state with the chosen theme's words.
+(function () {
+  const E = window.Engine, C = window.Content, AI = window.AI;
+  const app = document.getElementById('app');
+  const SAVE = 'housegames.save.v1';
+
+  // Words a theme may override.
+  const DEFAULTS = { guest: 'guest', guests: 'guests', verb: 'held', party: 'with', servants: 'Servants', objectives: 'Ambitions', tiles: 'Your tiles' };
+  const themeFor = id => { const t = window.Themes[id]; return Object.assign({}, t, { words: Object.assign({}, DEFAULTS, t.words) }); };
+
+  let S = null;          // game state
+  let T = null;          // theme
+  const fresh = () => ({ tile: null, guests: [], picks: {} });
+  let ui = fresh();
+  let lastFocus = '';
+  let timer = null;
+  const setup = { theme: 'haunted', opponents: 2, humans: 1, houses: ['vampire', 'mummy', 'ghost', 'werewolf'] };
+
+  const hasSave = () => { try { return !!localStorage.getItem(SAVE); } catch (e) { return false; } };
+
+  // ---------- art ----------
+  // Pictures live in art/game/<edition>/<style>/<id>.jpg. A missing one just leaves the plain card.
+  // A variant edition (`base`) shares its pictures and icons with the edition it is built on.
+  const baseId = theme => theme.base || theme.id;
+  const artKey = theme => `housegames.art.${theme}`;
+  function artStyle(theme) {
+    let saved = null;
+    try { saved = localStorage.getItem(artKey(theme.id)); } catch (e) { /* private mode */ }
+    return theme.art.find(a => a[0] === saved) || theme.art[0];
+  }
+  // The published copy has no single files: each style is one script, fetched when first needed.
+  const fetching = new Set();
+  function artSrc(id, theme = T) {
+    const style = artStyle(theme)[0], packs = window.ArtPacks;
+    if (!packs) return `art/game/${baseId(theme)}/${style}/${id}.jpg`;
+    const key = `${baseId(theme)}/${style}`;
+    if (packs[key]) return packs[key][id] || '';
+    if (!fetching.has(key)) {
+      fetching.add(key);
+      const script = document.createElement('script');
+      script.src = `art/${baseId(theme)}-${style}.js`;
+      script.onload = () => draw();
+      script.onerror = () => fetching.delete(key);   // try again on the next redraw
+      document.head.appendChild(script);
+    }
+    return '';
+  }
+  // `then` is the picture to fall back on when this one does not exist (a flip side not painted yet).
+  const art = (id, cls = '', theme = T, then = '') => {
+    const next = then ? artSrc(then, theme) : '';
+    return `<img class="art ${cls}" src="${artSrc(id, theme)}" alt="" draggable="false" ${next ? `data-then="${next}" onerror="if(this.dataset.then){this.src=this.dataset.then;this.dataset.then='';}else this.remove()"` : 'onerror="this.remove()"'}>`;
+  };
+  const zoomBtn = (id, name) => `<button class="zoom" data-act="zoom" data-id="${id}" data-name="${esc(name)}" aria-label="View picture of ${esc(name)}">${ic('expand')}</button>`;
+
+  const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  // Icons: `ic` is the same everywhere, `tic` differs by edition (crew, factions, tile kinds).
+  const ic = (name, cls = '') => window.Icons.svg(name, cls);
+  const tic = (key, cls = '', theme = T) => ic(window.Icons.key(baseId(theme), key), cls);
+  const coin = n => `<span class="nw">${n}${ic('coin')}</span>`;
+  const repIc = () => tic('rep', 'rep');
+  // Games with six rarity decks name the deck every invitation comes from.
+  const ladder = () => !!(S && S.ladder);
+  const rarityTag = r => `<span class="rr r${r}">${T.rarities[r - 1]}</span>`;
+  const drawText = (r, n) => `<span class="nw">${ic('envelope')}${n}</span> ${rarityTag(r)}`;
+  const words = text => (ladder() ? text.replace('noble guests', 'rare-or-better heroes').replace('a noble guest', 'a rare hero') : text)
+    .replace(/£(\d+)/g, (_, n) => coin(n))
+    .replace(/\{(\w+)\}/g, (_, k) => (k === 'rep' ? T.words.rep : k === 'relic' ? T.categories.relic[0] : (T.factions[k] || T.categories[k])[0]));
+
+  // ---------- names ----------
+  // Family members belong to a house (haunted only); everyone else is the same for all players.
+  const inHouse = (g, house) => !!(T.houses && g.tier === 0 && !g.patron && house);
+  function person(g, house = g.house) {
+    if (T.heroes && T.heroes[g.id]) return T.heroes[g.id];
+    if (inHouse(g, house)) return T.houses[house].members[g.id];
+    if (g.tier === 0) return T.guests[g.id];
+    // The id says which list holds the name; tier can differ between the two deck layouts.
+    return T[g.id[0] === 'n' ? 'noble' : 'common'][g.faction][Number(g.id.slice(2))];
+  }
+  const artId = (g, house = g.house) => (inHouse(g, house) ? `${house}-${g.id}` : g.id);
+  const guestById = id => [...C.GUESTS, ...C.LADDER, ...C.FAMILY, ...C.PATRONS].find(g => g.id === id);
+  const tileName = def => T.tiles[def.id];
+  const roleName = r => T.roles[r][0];
+
+  // ---------- pieces ----------
+  // `at.level` is the tile's level, which decides how rare its prestige invitation is.
+  function effects(o, at = {}) {
+    const bits = [];
+    if (o.money > 0) bits.push(`+${coin(o.money)}`);
+    if (o.money < 0) bits.push(`<span class="bad">costs ${coin(-o.money)}</span>`);
+    if (o.rep > 0) bits.push(`+${o.rep} ${repIc()}${T.words.rep}`);
+    if (o.rep < 0) bits.push(`<span class="bad">${o.rep} ${repIc()}${T.words.rep}</span>`);
+    if (o.invite) bits.push(ladder() ? drawText(1, o.invite) : `${ic('envelope')}${o.invite} ${T.words.common}`);
+    if (o.noble) bits.push(ladder() ? drawText(at.level ? E.nobleRarity(at.level) : 3, o.noble) : `${ic('sealed')}${o.noble} ${T.words.noble}`);
+    if (o.same) bits.push(drawText(o.rarity, o.same));
+    if (o.up) bits.push(drawText(o.rarity + 1, o.up));
+    if (o.leap) bits.push(`${drawText(o.rarity + 2, o.leap)} <i>(skip)</i>`);
+    for (const [r, n] of Object.entries(o.draw || {})) bits.push(drawText(+r, n));
+    if (o.dismiss) bits.push(`${ic('door')}dismiss ${o.dismiss}`);
+    if (o.hire) bits.push(`${ic('hire')}hire ${o.hire}`);
+    if (typeof o.recruit === 'string') bits.push(`${ic('hire')}hire a ${roleName(o.recruit)}`);
+    for (const role of o.recruits || []) bits.push(`${ic('hire')}hire a ${roleName(role)}`);
+    if (o.serves) bits.push(`${tic(o.serves)}works as your ${roleName(o.serves)}`);
+    if (o.at) {
+      const { cat, ...rest } = o.at;
+      bits.push(`<span class="at" title="Only when sent to a ${T.categories[cat][0]}">${T.categories[cat][1]} at a ${T.categories[cat][0]}: ${effects(Object.assign({ rarity: o.rarity }, rest))}</span>`);
+    }
+    if (o.fair) bits.push(`${ic('tent')}Future ${T.events.fair[0]}s produce 300 coin and 2 ${T.words.rep}`);
+    if (o.pick) bits.push(`${ic('cards')}draw 2 ${T.words.common}, keep 1`);
+    if (o.match) bits.push(`+${o.match} ${T.words.rep} beside ${T.factions.B[1]} ${ladder() ? 'rare+' : T.words.noble}`);
+    if (o.choices) bits.push(Object.values(o.choices).map(c => effects(c, at)).join(' <i>or</i> '));
+    return bits.join(' · ');
+  }
+
+  const PERKS = {
+    deputy: () => `Extra help: the ${roleName('deputy')} can do the work of your ${roleName('steward')}, ${roleName('aideA')} or ${roleName('runner')}`,
+    quarters: () => `Resting ${T.words.servants.toLowerCase()} can still work`,
+    boots: () => `${roleName('runner')} can stand in for ${roleName('aideA')}`,
+    barn: () => `+1 ${T.words.rep} whenever you use a ${T.categories.land[0]} tile`,
+    gossip: () => `Once a turn, spend a servant: a rival loses 1 ${T.words.rep} and you gain 1`,
+  };
+
+  const slotName = s => (s === 'any' ? T.words.guest : s === 'family' ? 'family member' : `${T.factions[s][0]} ${T.words.guest}`);
+  // Why something cannot be used, in words short enough for a card.
+  function blockerText(b) {
+    if (b.kind === 'level') return `Needs ${T.words.rep} level ${b.need}`;
+    if (b.kind === 'staff') return `No ${roleName(b.missing)} free`;
+    if (b.kind === 'money') return 'Not enough coin';
+    const count = {};
+    b.slots.forEach(s => { count[s] = (count[s] || 0) + 1; });
+    return `Short ${Object.entries(count).map(([s, n]) => {
+      if (n === 1) return `1 ${slotName(s)}`;
+      if (s === 'family') return `${n} family members`;
+      return `${n} ${s === 'any' ? '' : `${T.factions[s][0]} `}${T.words.guests}`;
+    }).join(', ')}`;
+  }
+
+  // `marks` shows which slots are filled (by the chosen guests) or missing (nobody in hand can).
+  function needs(def, marks = {}) {
+    const short = (marks.short || []).slice();
+    const slots = def.guests.map((s, i) => {
+      const j = short.indexOf(s);
+      if (j >= 0) short.splice(j, 1);
+      const state = marks.filled && marks.filled[i] ? 'filled' : j >= 0 ? 'miss' : '';
+      const icon = s === 'any' ? ic('person') : s === 'family' ? ic('house') : tic(s);
+      return `<i class="slot ${s === 'A' || s === 'B' ? `f${s}` : ''} ${state}" title="${slotName(s)}">${icon}</i>`;
+    }).join('');
+    const staff = def.staff.map(r => `<span class="${marks.staff === r ? 'miss' : ''}" title="${roleName(r)}">${tic(r)}</span>`).join('');
+    return `<div class="needs">${staff ? `<span class="plus">${staff}</span>` : ''}${slots}</div>`;
+  }
+
+  const vpSeal = vp => (vp ? `<span class="vp ${vp < 0 ? 'neg' : ''}" title="${vp} victory points"><b>${vp}</b><i>VP</i></span>` : '');
+
+  const flipSeal = vp => `<span class="vp flip" title="${vp} victory points on the other side"><b>${vp}</b></span>`;
+  // A tile that shares its id with a servant needs its own picture.
+  const tileArt = id => (C.ROLES.includes(id) ? `tile-${id}` : id);
+  // A tile that has been improved shows its second picture: the need on the front, the deed on the back.
+  const sideArt = t => (t.flipped && t.def.back ? `${tileArt(t.def.id)}-done` : tileArt(t.def.id));
+
+  function tileCard(t, { action = '', priceTag = null, cls = '', flag = '', marks = {} } = {}) {
+    const d = t.def;
+    let body, vp = d.front.vp, back = null;
+    if (d.perk) body = `<p>${PERKS[d.perk]()}</p>`;
+    else if (d.cat === 'relic') body = `<p>+1 ${repIc()}${T.words.rep} at the start of your turns</p>`;
+    else {
+      const f = E.face(t);
+      vp = f.vp;
+      if (!t.flipped && d.back) back = d.back.vp;
+      const roll = trials() && !E.done(t) ? `<small class="rollneed">🎲 needs ${d.level} six${d.level > 1 ? 'es' : ''}${E.APT_KEY[d.cat] ? ` · ${T.categories[d.cat][0]} heroes only` : ''}</small>` : '';
+      const next = back !== null ? `<small class="next">Improves to ${effects(d.back, { level: d.level }) || 'the other side'}</small>` : '';
+      body = `${E.done(t) ? '' : needs(d, marks)}<p class="gain">${effects(f, { level: d.level }) || '—'}</p>${roll}${next}`;
+    }
+    return `<div class="tile c-${d.cat} ${t.flipped ? 'flipped' : ''} ${cls}" data-tile="${t.uid}" ${action}>
+      <div class="scene"><span class="glyph">${tic(d.cat)}</span>${art(sideArt(t), '', T, tileArt(d.id))}
+        <b class="lvl" title="${trials() && !d.perk && d.cat !== 'relic' ? `Heroes must roll ${d.level} six${d.level > 1 ? 'es' : ''}` : `${T.words.rep} level needed`}">${d.level}${trials() && !d.perk && d.cat !== 'relic' ? '<small>🎲</small>' : ''}</b>${zoomBtn(sideArt(t), tileName(d))}
+        <header><span class="emblem" title="${T.categories[d.cat][0]}">${tic(d.cat)}</span><span>${esc(tileName(d))}</span></header></div>
+      ${flag ? `<div class="flag">${flag}</div>` : ''}
+      <div class="info">${body}<footer><span class="seals">${vpSeal(vp)}${back === null ? '' : flipSeal(back)}</span>${priceTag === null ? '' : `<span class="price">${coin(priceTag)}</span>`}</footer></div></div>`;
+  }
+
+  const aideOf = g => (g.faction === 'A' ? 'aideA' : 'aideB');
+  // Which of this guest's servants cannot be found once the tile and the chosen guests have theirs.
+  function lacking(p, def, picked, g) {
+    const base = def && !E.assignStaff(p, def, picked).missing ? def : { staff: [] };
+    const gone = [];
+    let trial = g;
+    for (let i = 0; i < 2; i++) {
+      const role = E.assignStaff(p, base, picked.concat(trial)).missing;
+      if (!role) break;
+      gone.push(role);
+      if (trial.escort === role) trial = Object.assign({}, trial, { escort: null });
+      else if (trial.service && aideOf(trial) === role) trial = Object.assign({}, trial, { service: false });
+      else break;
+    }
+    return gone;
+  }
+
+  // Trials games: one icon per point of willingness for quests, delves and battles.
+  const trials = () => !!(S && S.trials);
+  const APT_CATS = { quest: 'hall', delve: 'sport', battle: 'grand' };
+  const APT_WHY = { quest: 'travel, time, commitment', delve: 'grit, greed, a quick eye', battle: 'bravery, combat experience, discipline' };
+  function aptRow(g) {
+    const a = g.apt || {};
+    const groups = Object.keys(APT_CATS).filter(k => a[k] > 0).map(k =>
+      `<span class="aptg" title="${T.categories[APT_CATS[k]][0]}s: ${a[k]} of 3 (${APT_WHY[k]})">${Array.from({ length: a[k] }, () => tic(APT_CATS[k])).join('')}</span>`).join('');
+    return `<div class="apt">${groups || '<em title="Will not go on quests, delves or battles">stays home</em>'}</div>`;
+  }
+  function guestCard(g, { action = '', cls = '', extra = '', flag = '', missing = [], house = g.house } = {}) {
+    const [name, icon] = person(g, house);
+    const role = aideOf(g);
+    const gap = r => (missing.includes(r) ? 'miss' : '');
+    return `<div class="guest tier${g.tier} f${g.faction} ${g.rarity ? `r${g.rarity}` : ''} ${cls}" data-guest="${g.uid || ''}" ${action}>
+      <span class="glyph">${icon}</span>${art(artId(g, house), 'portrait')}
+      <div class="corner"><span class="side" title="${T.factions[g.faction][0]}">${tic(g.faction)}</span>
+        <span title="${trials() ? `Rolls ${E.diceOf(g)} dice` : `${T.words.rep} level needed`}">${trials() ? `${E.diceOf(g)}<small>🎲</small>` : g.req || g.level}</span>
+        ${g.service ? `<span class="${gap(role)}" title="Needs: ${roleName(role)}">${tic(role)}</span>` : ''}
+        ${g.escort ? `<span class="${gap(g.escort)}" title="Needs: ${roleName(g.escort)}">${tic(g.escort)}</span>` : ''}</div>
+      ${zoomBtn(artId(g, house), name)}
+      <div class="plaque">${flag ? `<div class="flag">${flag}</div>` : ''}<header>${esc(name)}</header>${g.rarity ? rarityTag(g.rarity) : ''}
+        ${trials() ? aptRow(g) : ''}<p>${effects(g) || '—'}</p></div>${vpSeal(g.vp)}${cls.includes('chosen') ? `<span class="tick">${ic('check')}</span>` : ''}${extra}</div>`;
+  }
+
+  // Every servant, grouped by when they can next work.
+  function staffRow(p, mine) {
+    const quarters = E.hasPerk(p, 'quarters');
+    const zones = [['ready', 'Ready now'], ['resting', quarters ? 'Resting (can work)' : 'Back next turn'], ['used', 'Back in 2 turns']];
+    return zones.map(([z, label]) => {
+      const list = p.staff.filter(w => w.zone === z);
+      if (!list.length && z !== 'ready') return '';
+      return `<div class="zone z-${z}"><label>${label}</label><div>${list.map(w => {
+        const wake = mine && z !== 'ready';
+        const title = `${roleName(w.role)} · ${label}${wake ? ` · click to make ready for 3 ${T.words.rep}` : ''}`;
+        return `<button class="servant" data-staff="${w.uid}" title="${title}" aria-label="${title}" ${wake && p.pips >= 3 ? `data-act="ready" data-id="${w.uid}"` : 'disabled'}><span class="medal">${tic(w.role)}${art(w.role)}</span><span class="badge">${tic(w.role)}</span><em>${roleName(w.role)}</em></button>`;
+      }).join('') || '<span class="none">none</span>'}</div></div>`;
+    }).join('');
+  }
+
+  function hud(p, mine) {
+    const lv = E.level(p), top = lv >= E.MAX_LEVEL, cost = top ? lv : lv + 1, into = top ? cost : p.pips - E.pipsFor(lv);
+    return `<div class="hud">
+      <div class="counter gold" id="hud-money">${ic('coin', 'big')}<span><b>${p.money}</b><small>coin</small></span></div>
+      <div class="counter fame" id="hud-rep">${tic('rep', 'big rep')}<span><b>${T.words.rep} ${lv}</b><span class="pips">${Array.from({ length: cost }, (_, i) => `<i class="${i < into ? 'on' : ''}"></i>`).join('')}</span>
+        <small>${top ? 'highest' : `${cost - into} to level ${lv + 1}`}</small></span></div>
+      <button class="counter" id="hud-hand" data-act="goHand" title="Show your cards">${ic('cards', 'big')}<span><b>${p.hand.length}</b><small>${p.discard.length} ${T.words.discard.toLowerCase()}</small></span></button>
+      <div class="crew">${staffRow(p, mine)}</div>
+      ${mine ? `<button class="borrow" data-act="borrow" ${p.pips < 2 ? 'disabled' : ''}>Borrow ${coin(100)}<small>for 2 ${repIc()}</small></button>` : ''}
+    </div>`;
+  }
+
+  // ---------- atmosphere ----------
+  // A dim painting behind the table, with slow motes drifting over it. Both live outside #app so
+  // redraws leave them alone.
+  const sky = document.createElement('div');
+  sky.className = 'sky';
+  sky.setAttribute('aria-hidden', 'true');
+  sky.innerHTML = `<img alt="">${Array.from({ length: 18 }, (_, i) =>
+    `<i style="--x:${(i * 41) % 100}%;--s:${3 + (i * 7) % 5}px;--t:${16 + (i * 5) % 17}s;--d:-${(i * 13) % 31}s;--w:${(i % 2 ? 1 : -1) * (20 + (i * 11) % 50)}px"></i>`).join('')}`;
+  document.body.prepend(sky);
+  function backdrop(theme) {
+    const img = sky.firstElementChild, src = artSrc('cover', theme);
+    if (src && img.getAttribute('src') !== src) img.setAttribute('src', src);
+  }
+
+  // ---------- log ----------
+  function logLine(e) {
+    const who = e.player === undefined ? '' : esc(S.players[e.player].name);
+    if (e.type === 'host') {
+      const list = e.guests.map(id => person(guestById(id), S.players[e.player].house)[0]);
+      const r = e.rewards;
+      const sum = effects({ money: r.money - r.cost, rep: r.rep + r.bonus - r.repLoss, draw: r.draw, invite: r.invite, noble: r.noble, dismiss: r.dismiss, hire: r.hire, recruits: r.recruit });
+      const rolled = e.roll ? ` Rolled ${e.roll.dice.length} dice: ${e.roll.sixes} six${e.roll.sixes === 1 ? '' : 'es'} (needed ${e.roll.need}), ${e.roll.ok ? 'success' : 'failed, no tile reward'}.` : '';
+      return `<b>${who}</b> ${T.words.verb} ${esc(T.tiles[e.tile])}${list.length ? ` ${T.words.party} ${list.map(esc).join(', ')}` : ''}.${rolled} ${sum}`;
+    }
+    if (e.type === 'pass') return `<b>${who}</b> took a ${T.words.pass.toLowerCase()} and ${e.choice === 'money' ? `collected ${coin(200)}` : `refreshed the ${T.words.market}`}.`;
+    if (e.type === 'buy') return `<b>${who}</b> bought ${esc(T.tiles[e.tile])} for ${coin(e.cost)}.`;
+    if (e.type === 'courtship') {
+      const names = e.winners.map(i => esc(S.players[i].name)).join(' and ');
+      return `<b>${T.words.courtship}:</b> ${e.winners.length ? `${names} ${e.winners.length > 1 ? 'tie' : 'wins'}` : 'no one has anything to show'} (${e.scores.join(' / ')} VP).`;
+    }
+    if (e.type === 'event') return `<b>${T.events[e.event][0]}.</b> ${T.events[e.event][1]}`;
+    if (e.type === 'fairPay') return `<b>${who}</b> is paid for the ${T.events.fair[0]}.`;
+    if (e.type === 'favour') return `<b>${who}</b> used an ${T.words.favour.toLowerCase()} card.`;
+    if (e.type === 'dismiss') return `<b>${who}</b> sent a ${T.words.guest} away.`;
+    if (e.type === 'special' && e.kind === 'gossip') return `<b>${who}</b> spread whispers.`;
+    return '';
+  }
+
+  // ---------- screens ----------
+  function drawSetup() {
+    document.body.className = `theme-${baseId(window.Themes[setup.theme])} theme-${setup.theme}`;
+    const themes = Object.values(window.Themes).map(t => `
+      <button class="edition e-${t.id} ${setup.theme === t.id ? 'on' : ''}" data-act="pickTheme" data-id="${t.id}">
+        <span class="cover">${art('cover', '', themeFor(t.id))}<h2>${t.title}</h2></span>
+        <span class="blurb"><span>${t.tagline}</span><small>${tic('courtship', '', t)}${t.goal}</small></span></button>`).join('');
+    const th = window.Themes[setup.theme];
+    const houses = !th.houses ? '' : Array.from({ length: setup.humans }, (_, seat) => `
+      <div class="houses"><h3>${setup.humans === 1 ? 'Your family' : `Player ${seat + 1}’s family`}</h3>${Object.entries(th.houses).map(([id, h]) => `
+        <button class="house ${setup.houses[seat] === id ? 'on' : ''}" data-act="pickHouse" data-id="${id}" data-seat="${seat}">
+          <span class="cover">${h.members.famHead[1]}${art(`${id}-famHead`, '', themeFor(th.id))}</span><b>${h.name}</b><small>${h.kind}</small></button>`).join('')}</div>`).join('');
+    const artPick = `<div class="row">Art <span class="seg">${th.art.map(([id, name]) => `<button class="${artStyle(th)[0] === id ? 'on' : ''}" data-act="artStyle" data-id="${id}">${name}</button>`).join('')}</span></div>`;
+    const seg = (act, values, cur) => values.map(v => `<button class="${v === cur ? 'on' : ''}" data-act="${act}" data-id="${v}">${v}</button>`).join('');
+    backdrop(th);
+    app.innerHTML = `<section class="setup">
+      <h1 class="masthead">House Games</h1>
+      <p class="sub">Build a house worth visiting</p>
+      <div class="editions">${themes}</div>
+      ${houses}
+      <div class="options">${artPick}
+      <div class="row">Players at this screen <span class="seg">${seg('humans', [1, 2, 3, 4], setup.humans)}</span></div>
+      <div class="row">Computer rivals <span class="seg">${seg('opponents', [0, 1, 2, 3].filter(n => setup.humans + n <= 4), setup.opponents)}</span></div></div>
+      <div class="row"><button class="primary big" data-act="start">New game</button>
+      ${hasSave() ? '<button class="big" data-act="resume">Continue saved game</button>' : ''}</div></section>`;
+  }
+
+  const EVENT_ICONS = { fair: 'tent', objective: 'target', buildHoliday: 'hammer', openHoliday: 'banner' };
+
+  function banner() {
+    const theme = S.themes[E.season(S)], cat = T.categories[theme];
+    const final = S.round > 12;
+    const next = E.COURT_ROUNDS.find(r => r > S.round);
+    const track = Array.from({ length: 16 }, (_, i) => {
+      const r = i + 1, ev = E.EVENTS[r];
+      const court = E.COURT_ROUNDS.includes(r);
+      const mark = court ? tic('courtship') : ev ? ic(EVENT_ICONS[ev]) : r;
+      return `<i class="${r === S.round ? 'now' : r < S.round ? 'past' : ''} ${court ? 'court-night' : ev ? 'event-night' : ''}" title="${ev ? T.events[ev][0] : E.COURT_ROUNDS.includes(r) ? T.words.courtship : `Round ${r}`}">${mark}</i>`;
+    }).join('');
+    const ev = E.EVENTS[S.round];
+    return `<header class="top">
+      <div><h1>${T.title}</h1><small>${T.goal}</small></div>
+      <div class="track">${track}</div>
+      ${ev ? `<span class="vignette">${art(`event-${ev}`)}</span>` : `<span class="vignette">${art('courtship')}</span>`}
+      <div class="court">${T.words.courtship} at round ${next}: <b>${tic(theme)}${cat[0]}</b>${final ? ' — the last one counts all four themes' : ''}
+        ${ev ? `<div class="event">${T.events[ev][0]}: ${T.events[ev][1]}</div>` : ''}</div>
+      <div class="tools"><button data-act="nextArt" title="Switch art style">${ic('brush')}<span>${artStyle(T)[1]}</span></button>
+      <button data-act="menu" title="Menu" aria-label="Menu">${ic('menu')}<span>Menu</span></button></div></header>`;
+  }
+
+  function rivals(viewer) {
+    return `<div class="rivals">${S.players.map((p, i) => {
+      const theme = S.themes[E.season(S)];
+      const crest = T.houses && p.house ? `<span class="medal" title="${T.houses[p.house].name}">${T.houses[p.house].members.famHead[1]}${art(`${p.house}-famHead`)}</span>` : `<span class="medal crest">${ic(['crown', 'houses', 'obelisk', 'tent'][i % 4])}</span>`;
+      return `<div class="rival ${i === S.current ? 'turn' : ''} ${i === viewer ? 'me' : ''}">
+        ${crest}<div class="who"><b>${esc(p.name)}${p.ai ? ic('gears', 'faint') : ''}${p.hand.concat(p.discard).some(g => g.patron) ? `<span title="${T.words.patron}">${ic('crown', 'goldink')}</span>` : ''}</b>
+        <div class="stats"><span title="coin">${coin(p.money)}</span><span title="${T.words.rep} level">${repIc()}${E.level(p)}</span><span title="${T.words.servants}">${ic('person')}${p.staff.length}</span>
+        <span title="tiles">${ic('tiles')}${p.tiles.length}</span><span title="${T.categories[theme][0]} points">${tic(theme)}${E.themeVP(p, theme)} VP</span></div></div>
+        ${E.hasPerk(S.players[S.current], 'gossip') && i !== S.current && !S.players[S.current].ai && S.phase === 'action' && !S.gossiped ? `<button data-act="gossip" data-id="${i}">Whisper</button>` : ''}
+      </div>`;
+    }).join('')}</div>`;
+  }
+
+  function market(p, mine) {
+    const list = (where, tiles) => tiles.map((t, i) => {
+      const can = mine && E.canBuy(S, where, i);
+      const cost = E.price(S, where, i);
+      const flags = [];
+      if (p.tiles.some(x => x.def.id === t.def.id)) flags.push('Already yours');
+      else {
+        if (p.money < cost) flags.push(`Need ${coin(cost - p.money)} more`);
+        if (!trials() && t.def.level > E.level(p) && !t.def.perk && t.def.cat !== 'relic') flags.push(`Hosting needs ${T.words.rep} ${t.def.level}`);
+      }
+      return tileCard(t, { priceTag: cost, flag: flags.join(' · '), cls: can ? 'buyable' : S.phase === 'buy' ? 'dim' : '', action: can ? `data-act="buy" data-where="${where}" data-id="${i}"` : '' });
+    }).join('');
+    return `<section class="market ${mine && S.phase === 'buy' ? 'focus' : ''}" id="sec-market"><h3>${T.words.market}
+        <small>${S.phase === 'buy' ? (S.unlimited ? 'buy as many as you like' : S.bought ? 'you have bought this turn' : 'you may buy one') : 'buy after you host or pass'}</small>
+        ${mine ? `<button data-act="refresh" ${p.pips < 4 || S.refreshed ? 'disabled' : ''}>Refresh (4 ${T.words.rep})</button>` : ''}</h3>
+      <div class="tiles">${list('market', S.market)}</div>
+      ${S.reserve.length ? `<h3>${T.words.reserve}</h3><div class="tiles">${list('reserve', S.reserve)}</div>` : ''}</section>`;
+  }
+
+  const WHY = {
+    tileLevel: () => `Your ${T.words.rep} level is too low for this tile.`,
+    guestLevel: () => `One of those ${T.words.guests} expects a higher ${T.words.rep} level.`,
+    guests: () => `Pick ${T.words.guests} that match every slot.`,
+    money: () => `You cannot cover what those ${T.words.guests} cost.`,
+    unwilling: () => `One of those ${T.words.guests} will not take on this kind of tile.`,
+  };
+
+  function steps(now) {
+    return `<ol class="steps">${['Choose a tile', `Choose ${T.words.guests}`, T.words.host, 'Shop', 'End turn'].map((label, i) =>
+      `<li class="${i === now ? 'now' : i < now ? 'done' : ''}">${label}</li>`).join('')}</ol>`;
+  }
+
+  const passButtons = () => `<button data-act="pass" data-id="money">${T.words.pass}, take ${coin(200)}</button>
+      <button data-act="pass" data-id="market">${T.words.pass}, refresh ${T.words.market}</button>`;
+
+  function hostPanel(p) {
+    const t = p.tiles.find(x => x.uid === ui.tile);
+    if (!t) {
+      const open = p.tiles.filter(x => !x.def.perk && x.def.cat !== 'relic' && !E.done(x) && !E.blockers(S, p, x).length).length;
+      return `<div class="hostbar ${open ? '' : 'active'}">${steps(0)}
+        <span>${open ? `<b>${open}</b> of your tiles can be used now. Pick one, or:` : `<b>Nothing can be used right now.</b> ${T.words.pass} to bring everyone back.`}</span>
+        ${passButtons()}<small>${T.words.passHelp}</small></div>`;
+    }
+    const c = E.checkHost(S, t.uid, ui.guests, ui.picks);
+    let note;
+    if (c.ok) {
+      const r = c.rewards;
+      const preview = effects({ money: r.money - r.cost, rep: r.rep + r.bonus - r.repLoss, draw: r.draw, invite: r.invite, noble: r.noble, dismiss: r.dismiss, pick: r.pick, hire: r.hire, recruits: r.recruit });
+      note = `You will get: ${preview || 'the improved tile'}`;
+      if (r.bonus) note += ` <span class="good">(includes +${r.bonus} bonus)</span>`;
+      if (c.need > 0) note += `<br><b>🎲 Roll ${c.dice} dice, need ${c.need} six${c.need > 1 ? 'es' : ''}: ${Math.round(c.odds * 100)}% chance.</b> <small>Fail and the tile gives nothing; the ${T.words.guests} still pay out.</small>`;
+      const chosen = c.assign.map(a => roleName(a.staff.role)).join(', ');
+      if (chosen) note += `<br><small>${T.words.servants}: ${chosen}</small>`;
+    } else {
+      const stuck = E.blockers(S, p, t);
+      if (stuck.length) note = `<span class="bad">${stuck.map(blockerText).join(' · ')}</span>`;
+      else if (c.why === 'staff') note = `<span class="bad">No ${roleName(c.missing)} is free for those ${T.words.guests}.</span>`;
+      else if (c.why === 'guests') {
+        const left = t.def.guests.length - ui.guests.length;
+        note = left > 0 ? `Pick ${left} more ${left > 1 ? T.words.guests : T.words.guest}.` : WHY.guests();
+      } else note = (WHY[c.why] || WHY.guests)();
+    }
+    // Either-or family cards: choose a side before hosting.
+    const chooser = ui.guests.map(u => p.hand.find(g => g.uid === u)).filter(g => g && g.choices).map(g => {
+      const keys = Object.keys(g.choices), cur = ui.picks[g.id] || keys[0];
+      return `<span class="choose">${esc(person(g)[0])}: <span class="seg">${keys.map(k =>
+        `<button class="${k === cur ? 'on' : ''}" data-act="choose" data-id="${g.id}" data-key="${k}">${effects(g.choices[k])}</button>`).join('')}</span></span>`;
+    }).join('');
+    let hires = '';
+    const n = E.face(t).hire || 0;
+    for (let i = 0; i < n; i++) hires += `<select id="hire${i}">${E.hireable(S).map((r, j) => `<option value="${r}" ${j === i ? 'selected' : ''}>${roleName(r)}</option>`).join('')}</select>`;
+    return `<div class="hostbar active">${steps(c.ok ? 2 : 1)}<b>${esc(tileName(t.def))}</b><span>${note}</span>
+      ${chooser}
+      ${hires ? `<span>Hire: ${hires}</span>` : ''}
+      <button class="primary ${c.ok ? 'pulse' : ''}" data-act="host" ${c.ok ? '' : 'disabled'}>${T.words.host}</button>
+      <button data-act="suggest">Suggest ${T.words.guests}</button>
+      <button data-act="cancel">Cancel</button></div>`;
+  }
+
+  function buyPanel(p) {
+    const can = S.market.some((t, i) => E.canBuy(S, 'market', i)) || S.reserve.some((t, i) => E.canBuy(S, 'reserve', i));
+    return `<div class="hostbar active">${steps(can ? 3 : 4)}<span>${p.dismissals > 0 ? `You may dismiss ${p.dismissals} ${p.dismissals > 1 ? T.words.guests : T.words.guest}: use ${ic('door')} on a card. ` : ''}${can ? `Buy from the ${T.words.market}, or finish.` : S.bought ? 'All done.' : 'Nothing here you can buy.'}</span>
+      <button class="primary ${can ? '' : 'pulse'}" data-act="end">End turn</button></div>`;
+  }
+
+  function favourList(p, mine) {
+    if (!p.favours.length) return '<span class="none">None yet</span>';
+    return p.favours.map(f => {
+      let extra = '';
+      if (f.kind === 'recall') extra = `<select id="arg-${f.id}">${p.discard.map(g => `<option value="${g.uid}">${esc(person(g)[0])}</option>`).join('')}</select>`;
+      if (f.kind === 'hire') extra = `<select id="arg-${f.id}">${E.hireable(S).map(r => `<option value="${r}">${roleName(r)}</option>`).join('')}</select>`;
+      return `<div class="favour"><span class="thumb">${art(`favour-${f.kind}`)}</span><div><b>${f.vp} VP</b> or ${words(esc(f.text))} ${mine ? `${extra}<button data-act="favour" data-id="${f.id}">Use</button>` : ''}</div></div>`;
+    }).join('');
+  }
+
+  // The six hero decks and how many cards are left in each.
+  function deckList() {
+    if (!ladder()) return '';
+    return `<h3>Hero decks</h3><ul class="decks">${T.rarities.map((_, i) =>
+      `<li>${rarityTag(i + 1)} <span>${S.decks[`r${i + 1}`].length} left</span></li>`).join('')}</ul>`;
+  }
+
+  function rollPanel() {
+    const r = S.lastRoll, p = S.players[r.player];
+    return `<div class="modal"><div class="rolled"><h2>${r.ok ? 'Success!' : 'The roll fails'}</h2>
+      <p>${esc(p.name)} at ${esc(T.tiles[r.tile])}: ${r.sixes} six${r.sixes === 1 ? '' : 'es'}, needed ${r.need}.</p>
+      <div class="dice">${r.dice.map(d => `<i class="die ${d === 6 ? 'six' : ''}">${d}</i>`).join('')}</div>
+      <p>${r.ok ? 'The tile pays out.' : `The tile gives nothing, but the ${T.words.guests} still pay out.`}</p>
+      <div class="row"><button class="primary" data-act="rollOk">Continue</button></div></div></div>`;
+  }
+
+  function queuePanel() {
+    const q = S.queue[0], p = S.players[q.player];
+    let body;
+    if (q.type === 'patron') {
+      body = `<div class="banner">${art('courtship')}</div><h2>${esc(p.name)} wins the ${T.words.courtship}</h2><p>Choose who calls on your house. Keep them to the end for 8 VP, though they leave before the next ${T.words.courtship}.</p>
+        <div class="hand">${S.patrons.map(g => guestCard(g, { action: `data-act="resolve" data-id="${g.id}"`, cls: 'pick' })).join('')}</div>`;
+    } else if (q.type === 'pick') {
+      return `<div class="modal"><div class="draw"><h2>${esc(p.name)}: keep one</h2><p>Click the ${T.words.guest} who joins you. The other goes back.</p>
+        <div class="hand">${q.options.map(g => guestCard(g, { action: `data-act="resolve" data-id="${g.uid}"`, cls: 'pick deal' })).join('')}</div></div></div>`;
+    } else {
+      body = `<div class="banner">${art('objective')}</div><h2>${esc(p.name)}: give up one of your ${T.words.objectives.toLowerCase()}</h2><p>You score the three you keep at the end. Click one to throw away.</p>
+        <div class="choices">${p.objectives.map(id => { const o = E.objective(id); return `<button data-act="resolve" data-id="${id}"><b>${o.vp} VP</b> ${words(esc(o.text))}${o.test(p) ? ' ✓' : ''}</button>`; }).join('')}</div>`;
+    }
+    const last = [...S.log].reverse().find(e => e.type === 'courtship');
+    return `<div class="modal"><div>${last ? `<p class="result">${logLine(last)}</p>` : ''}${body}</div></div>`;
+  }
+
+  function results() {
+    const cols = [['tiles', 'Tiles'], ['guests', T.words.guests.replace(/^./, c => c.toUpperCase())], ['objectives', T.words.objectives], ['reputation', T.words.rep], ['servants', T.words.servants], ['money', 'Coin'], ['favours', `${T.words.favour}s`], ['total', 'Total']];
+    const rows = S.results.map(r => `<tr><th>${esc(S.players[r.player].name)}${r.patron ? ic('crown', 'goldink') : ''}</th>${cols.map(([k]) => `<td>${r[k]}</td>`).join('')}</tr>`).join('');
+    const champ = S.players[S.results[0].player];
+    app.innerHTML = `<section class="setup"><div class="banner">${T.houses && champ.house ? art(`${champ.house}-famHead`, 'portrait') : art('cover')}</div><h1>${esc(champ.name)} wins</h1><p>${T.goal}: done.</p>
+      <table><tr><th></th>${cols.map(([, l]) => `<th>${l}</th>`).join('')}</tr>${rows}</table>
+      <div class="row"><button class="primary" data-act="quit">New game</button></div></section>`;
+  }
+
+  // Whose board to show: the current human, or the first human while computers play.
+  function viewer() {
+    if (S.queue.length && !S.players[S.queue[0].player].ai) return S.queue[0].player;
+    if (!S.players[S.current].ai) return S.current;
+    return Math.max(0, S.players.findIndex(p => !p.ai));
+  }
+
+  function draw() {
+    if (!S) return drawSetup();
+    document.body.className = `theme-${baseId(T)} theme-${T.id}`;
+    backdrop(T);
+    save();
+    if (S.over) return results();
+    const v = viewer(), p = S.players[v];
+    const mine = v === S.current && !p.ai && !S.queue.length;
+    const inHost = mine && S.phase === 'action';
+    const chosen = p.tiles.find(t => t.uid === ui.tile);
+    const open = E.EVENTS[S.round] === 'openHoliday';
+
+    const picked = ui.guests.map(u => p.hand.find(g => g.uid === u)).filter(Boolean);
+    const drawTile = t => {
+      const hostable = !t.def.perk && t.def.cat !== 'relic' && !E.done(t);
+      const can = inHost && hostable && (open || trials() || t.def.level <= E.level(p));
+      const stuck = inHost && hostable ? E.blockers(S, p, t) : [];
+      const short = stuck.find(b => b.kind === 'guests'), staff = stuck.find(b => b.kind === 'staff');
+      const marks = { short: short && short.slots, staff: staff && staff.missing, filled: chosen === t ? E.matchSlots(t.def.guests, picked) : null };
+      return tileCard(t, { marks, flag: stuck.map(blockerText).join(' · '),
+        cls: `${chosen === t ? 'chosen' : ''} ${stuck.length ? 'dim' : ''}`, action: can ? `data-act="tile" data-id="${t.uid}"` : '' });
+    };
+    const shelves = (T.shelves || [[T.words.tiles, null]]).map(([title, cats]) =>
+      `<h3>${title}</h3><div class="tiles">${p.tiles.filter(t => !cats || cats.includes(t.def.cat)).map(drawTile).join('')}</div>`).join('');
+    const myTiles = `<section id="sec-tiles" class="${inHost && !chosen ? 'focus' : ''}">${shelves}</section>`;
+
+    const dis = mine && S.phase === 'buy' && p.dismissals > 0;
+    const shown = g => (dis && g.tier > 0 ? `<button class="send" data-act="dismiss" data-id="${g.uid}">${ic('door')}Dismiss</button>` : '');
+    const hand = p.hand.map(g => {
+      // Chosen guests already have their places; everyone else shows what still stands in their way.
+      const out = !ui.guests.includes(g.uid), mineToPick = inHost && out;
+      const high = !open && !E.canUse(p, g);
+      const missing = mineToPick ? lacking(p, chosen && chosen.def, chosen ? picked : [], g) : [];
+      const seats = list => E.matchSlots(chosen.def.guests, list).filter(Boolean).length;
+      const noSeat = mineToPick && chosen && seats(picked.concat(g)) === seats(picked);
+      const flags = [];
+      if (high) flags.push(`Needs ${T.words.rep} ${g.req || g.level}`);
+      if (mineToPick && chosen && !E.willing(S, chosen.def, g)) flags.push(`Won't take on ${T.categories[chosen.def.cat][0]}s`);
+      else if (noSeat) flags.push(seats(picked) === chosen.def.guests.length ? 'Tile is full' : E.matchSlots(chosen.def.guests, [g]).some(Boolean) ? 'No slot left' : 'Not for this tile');
+      if (missing.length) flags.push(`No ${missing.map(roleName).join(' or ')} free`);
+      if (mineToPick && chosen && !flags.length && (g.money || 0) < 0 && E.checkHost(S, chosen.uid, [...ui.guests, g.uid], ui.picks).why === 'money') flags.push('Not enough coin');
+      const flag = flags.join(' · ');
+      return guestCard(g, {
+        extra: shown(g), flag, missing,
+        cls: `${ui.guests.includes(g.uid) ? 'chosen' : ''} ${inHost && chosen ? 'pick' : ''} ${flag ? 'dim' : ''}`,
+        action: inHost && chosen ? `data-act="guest" data-id="${g.uid}"` : '',
+      });
+    }).join('');
+    const gone = p.discard.map(g => guestCard(g, { cls: 'gone', extra: shown(g) })).join('');
+
+    const objectives = p.objectives.map(id => { const o = E.objective(id); return `<li class="${o.test(p) ? 'done' : ''}"><b>${o.vp}</b><span>${words(esc(o.text))}</span></li>`; }).join('');
+    const logHtml = S.log.slice(-14).reverse().map(logLine).filter(Boolean).map(l => `<li>${l}</li>`).join('');
+    const current = S.players[S.current];
+
+    app.innerHTML = `${banner()}${rivals(v)}
+      ${S.humans > 1 && !p.ai ? `<div class="turnflag">${esc(p.name)}’s board</div>` : ''}
+      <div class="dock">${hud(p, mine)}
+        ${mine ? (S.phase === 'action' ? hostPanel(p) : buyPanel(p)) : `<div class="hostbar"><span>${S.queue.length && !S.players[S.queue[0].player].ai ? 'Make your choice.' : `${esc(current.name)} is playing…`}</span></div>`}</div>
+      <div class="layout"><div class="board">
+        ${myTiles}
+        <section id="sec-hand" class="${inHost && chosen ? 'focus' : ''}"><h3>${T.words.hand} <small>${p.hand.length} available</small></h3><div class="hand">${hand || `<span class="none">Empty. ${T.words.pass} to bring everyone back.</span>`}</div></section>
+        ${p.discard.length ? `<details ${dis ? 'open' : ''}><summary>${T.words.discard} (${p.discard.length})</summary><div class="hand">${gone}</div></details>` : ''}
+        ${market(p, mine)}
+      </div>
+      <aside>
+        ${deckList()}
+        <h3>${T.words.objectives}</h3><ul class="goals">${objectives}</ul>
+        <h3>${T.words.favour} cards</h3>${favourList(p, mine)}
+        <h3>Chronicle</h3><ul class="log">${logHtml}</ul>
+      </aside></div>
+      ${S.lastRoll && !S.players[S.lastRoll.player].ai ? rollPanel() : S.queue.length && !S.players[S.queue[0].player].ai ? queuePanel() : ''}`;
+    schedule();
+  }
+
+  // ---------- guidance ----------
+  // When the step changes, bring the part of the page that matters into view.
+  function guide(delay) {
+    if (!S || S.over) return;
+    const v = viewer(), mine = v === S.current && !S.players[v].ai && !S.queue.length;
+    if (!mine) return;
+    const sec = S.phase === 'buy' ? 'sec-market' : ui.tile ? 'sec-hand' : 'sec-tiles';
+    const key = `${S.round}:${S.current}:${sec}`;
+    if (key === lastFocus) return;
+    lastFocus = key;
+    setTimeout(() => {
+      const el = document.getElementById(sec), dock = document.querySelector('.dock');
+      if (!el || !dock) return;
+      // On phones the dock has no box of its own; only the choice bar stays pinned.
+      const under = (dock.offsetHeight || (dock.querySelector('.hostbar.active') || {}).offsetHeight || 0) + 8, top = el.getBoundingClientRect().top;
+      if (top >= under - 4 && top < window.innerHeight * 0.55) return;
+      window.scrollTo({ top: window.scrollY + top - under, behavior: calm() ? 'auto' : 'smooth' });
+    }, delay);
+  }
+
+  // ---------- motion ----------
+  const calm = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const middle = el => { const r = el.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; };
+  const onScreen = p => p.y > 0 && p.y < window.innerHeight && p.x > 0 && p.x < window.innerWidth;
+
+  // What the viewer had before an action, to animate the difference afterwards.
+  function snapshot() {
+    if (!S || S.over) return null;
+    const v = viewer(), p = S.players[v];
+    return { v, money: p.money, pips: p.pips, cards: new Set(p.hand.concat(p.discard).map(g => g.uid)),
+      tiles: new Set(p.tiles.map(t => t.uid)), zones: new Map(p.staff.map(w => [w.uid, w.zone])) };
+  }
+
+  function fly(node, from, to, { delay = 0, ms = 800, hold = null, done = () => {} } = {}) {
+    node.classList.add('flyer');
+    document.body.appendChild(node);
+    const at = (p, scale) => `translate(${p.x}px, ${p.y}px) translate(-50%,-50%) scale(${scale})`;
+    const frames = hold
+      ? [{ transform: at(from, 0.3), opacity: 0 }, { transform: at(hold, 1.1), opacity: 1, offset: 0.3 }, { transform: at(hold, 1.1), opacity: 1, offset: 0.7 }, { transform: at(to, 0.35), opacity: 0.4 }]
+      : [{ transform: at(from, 0.8), opacity: 0 }, { transform: at({ x: from.x, y: from.y - 34 }, 1.25), opacity: 1, offset: 0.25 }, { transform: at(to, 0.9), opacity: 0.9 }];
+    const a = node.animate(frames, { duration: ms, delay, easing: 'cubic-bezier(.45,.05,.3,1)', fill: 'both' });
+    const end = () => { node.remove(); done(); };
+    a.onfinish = end; a.oncancel = end;
+  }
+
+  const bump = el => { if (el) { el.classList.remove('bump'); void el.offsetWidth; el.classList.add('bump'); } };
+
+  // Coins and reputation float between where they happened and the counter.
+  function float(id, amount, text, origin, delay) {
+    const counter = document.getElementById(id);
+    if (!counter) return;
+    const chip = document.createElement('div');
+    chip.className = `chip ${amount < 0 ? 'loss' : ''}`;
+    chip.innerHTML = text;
+    const home = middle(counter), away = origin || { x: window.innerWidth / 2, y: window.innerHeight / 2 };
+    fly(chip, amount > 0 ? away : home, amount > 0 ? home : away, { delay, ms: 950, done: () => bump(document.getElementById(id)) });
+  }
+
+  // Returns how long the animations run, so scrolling can wait for them.
+  function animate(before, origin) {
+    const now = snapshot();
+    if (!before || !now || before.v !== now.v) return 0;
+    const p = S.players[now.v];
+    p.staff.forEach(w => { if (before.zones.get(w.uid) !== w.zone) bump(document.querySelector(`[data-staff="${w.uid}"]`)); });
+    if (calm()) return 0;
+    let time = 0;
+    const money = now.money - before.money, pips = now.pips - before.pips;
+    if (money) { float('hud-money', money, `${money > 0 ? '+' : ''}${coin(money)}`, origin, 0); time = 950; }
+    if (pips) { float('hud-rep', pips, `${pips > 0 ? '+' : ''}${pips} ${T.words.rep}`, origin, 150); time = 1100; }
+    const centre = { x: window.innerWidth / 2, y: window.innerHeight * 0.55 };
+    p.hand.filter(g => !before.cards.has(g.uid)).forEach((g, i, all) => {
+      const card = document.querySelector(`#sec-hand [data-guest="${g.uid}"]`);
+      const counter = document.getElementById('hud-hand');
+      if (!counter) return;
+      const spot = card && middle(card);
+      const ghost = document.createElement('div');
+      ghost.innerHTML = guestCard(g);
+      const hold = { x: centre.x + (i - (all.length - 1) / 2) * Math.min(176, window.innerWidth / (all.length + 0.5)), y: centre.y };
+      fly(ghost, { x: centre.x, y: 0 }, spot && onScreen(spot) ? spot : middle(counter), { delay: i * 160, ms: 1500, hold,
+        done: () => { bump(document.getElementById('hud-hand')); bump(document.querySelector(`#sec-hand [data-guest="${g.uid}"]`)); } });
+      time = Math.max(time, 1500 + i * 160);
+    });
+    p.tiles.filter(t => !before.tiles.has(t.uid)).forEach(t => bump(document.querySelector(`#sec-tiles [data-tile="${t.uid}"]`)));
+    return time;
+  }
+
+  // A shower of embers (or gold) where something good happened.
+  function burst(origin, count = 22) {
+    if (!origin || calm()) return;
+    for (let i = 0; i < count; i++) {
+      const dot = document.createElement('i');
+      dot.className = 'spark';
+      document.body.appendChild(dot);
+      const angle = (i / count) * Math.PI * 2 + Math.random() * 0.6, reach = 50 + Math.random() * 110;
+      const at = (r, drop, scale) => `translate(${origin.x + Math.cos(angle) * r}px, ${origin.y + Math.sin(angle) * r + drop}px) scale(${scale})`;
+      const a = dot.animate([{ transform: at(0, 0, 0.4), opacity: 1 }, { transform: at(reach, -10, 1.2), opacity: 1, offset: 0.55 }, { transform: at(reach * 1.15, 40, 0.2), opacity: 0 }],
+        { duration: 700 + Math.random() * 500, easing: 'cubic-bezier(.15,.7,.4,1)', fill: 'both' });
+      a.onfinish = () => dot.remove();
+    }
+  }
+
+  // A title card sweeps across when a new round starts.
+  function herald() {
+    document.querySelectorAll('.herald').forEach(el => el.remove());
+    // Not on top of a choice the player has to read.
+    if (!S || S.over || calm() || document.querySelector('.modal')) return;
+    const ev = E.EVENTS[S.round], court = E.COURT_ROUNDS.includes(S.round);
+    const card = document.createElement('div');
+    card.className = `herald ${ev || court ? 'special' : ''}`;
+    card.innerHTML = `${court ? tic('courtship') : ev ? ic(EVENT_ICONS[ev]) : ''}<b>Round ${S.round}</b>
+      <span>${court ? `${T.words.courtship} tonight` : ev ? T.events[ev][0] : `${Math.max(0, 16 - S.round)} to go`}</span>`;
+    document.body.appendChild(card);
+    card.addEventListener('animationend', () => card.remove());
+  }
+
+  // Run a change to the game, redraw, then show what it did.
+  function perform(change, origin, act) {
+    const before = snapshot(), round = S && !S.over ? S.round : null;
+    change();
+    draw();
+    if (act === 'host' || act === 'buy') burst(origin);
+    if (S && !S.over && S.round !== round) herald();
+    guide(animate(before, origin));
+  }
+
+  function schedule() {
+    clearTimeout(timer);
+    if (!S || S.over || document.querySelector('.lightbox')) return;
+    const who = S.queue.length ? S.players[S.queue[0].player] : S.players[S.current];
+    if (who.ai) timer = setTimeout(() => perform(() => AI.step(S), null), 550);
+  }
+
+  function save() {
+    try { localStorage.setItem(SAVE, JSON.stringify({ theme: T.id, state: S })); } catch (e) { /* private mode */ }
+  }
+  function resume() {
+    const data = JSON.parse(localStorage.getItem(SAVE));
+    S = data.state; T = themeFor(data.theme);
+    // Objectives carry functions in Content, not in state, so a plain copy is enough.
+    // Saves from before the rules changed: refresh family cards, fit the shorter track.
+    S.players.forEach(p => {
+      p.pips = Math.min(p.pips, E.MAX_PIPS);
+      p.hand.concat(p.discard).forEach(g => { if (g.tier === 0 && !g.patron) Object.assign(g, C.FAMILY.find(f => f.id === g.id)); });
+    });
+    lastFocus = '';
+  }
+
+  const acts = {
+    pickTheme: id => { setup.theme = id; },
+    rollOk: () => { S.lastRoll = null; },
+    pickHouse: (id, el) => {
+      const seat = +el.dataset.seat, other = setup.houses.indexOf(id);
+      setup.houses[other] = setup.houses[seat];
+      setup.houses[seat] = id;
+    },
+    artStyle: id => { try { localStorage.setItem(artKey(setup.theme), id); } catch (e) { /* private mode */ } },
+    nextArt: () => {
+      const i = T.art.indexOf(artStyle(T));
+      try { localStorage.setItem(artKey(T.id), T.art[(i + 1) % T.art.length][0]); } catch (e) { /* private mode */ }
+    },
+    humans: id => { setup.humans = +id; setup.opponents = Math.max(setup.humans === 1 ? 1 : 0, Math.min(setup.opponents, 4 - setup.humans)); },
+    opponents: id => { setup.opponents = +id; },
+    start: () => {
+      T = themeFor(setup.theme);
+      const players = [];
+      for (let i = 0; i < setup.humans; i++) players.push({ name: setup.humans === 1 ? 'You' : `Player ${i + 1}`, ai: false });
+      // Rivals take the families nobody picked.
+      const rivalNames = T.houses ? setup.houses.slice(setup.humans).map(h => T.houses[h].name) : ['Oakford', 'Copper Ferry', 'Highmill'];
+      for (let i = 0; i < setup.opponents; i++) players.push({ name: rivalNames[i], ai: true });
+      S = E.createGame({ players, ladder: !!T.ladder, trials: !!T.trials });
+      S.humans = setup.humans;
+      if (T.houses) S.players.forEach((p, i) => {
+        p.house = setup.houses[i];
+        p.hand.forEach(g => { if (g.tier === 0) g.house = p.house; });
+      });
+      ui = fresh();
+      lastFocus = '';
+      window.scrollTo(0, 0);
+    },
+    resume,
+    menu: () => { clearTimeout(timer); S = null; },
+    quit: () => { try { localStorage.removeItem(SAVE); } catch (e) { /* private mode */ } clearTimeout(timer); S = null; },
+    tile: id => {
+      ui = fresh();
+      ui.tile = +id;
+      const t = E.player(S).tiles.find(x => x.uid === ui.tile);
+      // Pre-fill when only family or nobody is needed.
+      ui.guests = [];
+      if (t.def.guests.every(g => g === 'family')) { const set = E.guestSets(S, t)[0]; if (set) ui.guests = set.guests.map(g => g.uid); }
+    },
+    guest: id => {
+      const u = +id;
+      ui.guests = ui.guests.includes(u) ? ui.guests.filter(x => x !== u) : ui.guests.concat(u);
+    },
+    suggest: () => {
+      const t = E.player(S).tiles.find(x => x.uid === ui.tile);
+      const worth = c => c.rewards.money / 100 - c.rewards.cost / 100 + (c.rewards.rep + c.rewards.bonus - c.rewards.repLoss) * 2
+        + c.rewards.invite + c.rewards.noble * 3 + c.rewards.pick * 2
+        + Object.entries(c.rewards.draw).reduce((n, [r, k]) => n + r * k, 0) + c.guests.reduce((n, g) => n + Math.min(0, g.vp), 0);
+      const best = E.guestSets(S, t).sort((a, b) => worth(b) - worth(a))[0];
+      if (best) ui.guests = best.guests.map(g => g.uid);
+    },
+    cancel: () => { ui = fresh(); },
+    choose: (id, el) => { ui.picks[id] = el.dataset.key; },
+    goHand: () => { setTimeout(() => document.getElementById('sec-hand').scrollIntoView({ block: 'center', behavior: 'smooth' }), 0); },
+    host: () => {
+      const hires = [0, 1].map(i => document.getElementById(`hire${i}`)).filter(Boolean).map(el => el.value);
+      if (E.host(S, ui.tile, ui.guests, { hires, picks: ui.picks }).ok) ui = fresh();
+    },
+    pass: id => { E.pass(S, id); ui = fresh(); },
+    buy: (id, el) => { E.buy(S, el.dataset.where, +id); },
+    end: () => { E.endTurn(S); ui = fresh(); },
+    borrow: () => { E.special(S, 'borrow'); },
+    ready: id => { E.special(S, 'ready', +id); },
+    refresh: () => { E.special(S, 'market'); },
+    gossip: id => { E.special(S, 'gossip', +id); },
+    favour: id => {
+      const el = document.getElementById(`arg-${id}`);
+      const kind = E.player(S).favours.find(f => f.id === id).kind;
+      E.useFavour(S, id, el ? (kind === 'recall' ? +el.value : el.value) : undefined);
+    },
+    dismiss: id => { E.dismiss(S, +id); },
+    resolve: id => { E.resolve(S, id); },
+  };
+
+  // Full-size picture. The computer players wait while it is open.
+  function zoom(id, name) {
+    clearTimeout(timer);
+    const box = document.createElement('div');
+    box.className = 'lightbox';
+    const theme = T || themeFor(setup.theme);
+    const base = id.endsWith('-done') ? artSrc(id.slice(0, -5), theme) : '';
+    box.innerHTML = `<figure><img src="${artSrc(id, theme)}" alt="${esc(name)}" ${base ? `data-then="${base}"` : ''} onerror="if(this.dataset.then){this.src=this.dataset.then;this.dataset.then='';}else this.replaceWith('Not painted yet')"><figcaption>${esc(name)}</figcaption></figure>`;
+    const close = () => { box.remove(); document.removeEventListener('keydown', esckey); schedule(); };
+    const esckey = e => { if (e.key === 'Escape') close(); };
+    box.addEventListener('click', close);
+    document.addEventListener('keydown', esckey);
+    document.body.appendChild(box);
+  }
+
+  app.addEventListener('click', ev => {
+    const el = ev.target.closest('[data-act]');
+    if (!el) return;
+    if (el.dataset.act === 'zoom') return zoom(el.dataset.id, el.dataset.name);
+    if (el.disabled) return;
+    // Rewards rise from the tile being used; anything else from the thing clicked.
+    const from = el.dataset.act === 'host' ? document.querySelector(`[data-tile="${ui.tile}"]`) : el;
+    let origin = from && middle(from);
+    if (origin && !onScreen(origin)) origin = middle(el);
+    perform(() => acts[el.dataset.act](el.dataset.id, el), origin, el.dataset.act);
+  });
+
+  draw();
+  guide(0);
+})();
