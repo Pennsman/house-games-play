@@ -1,0 +1,510 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>House Games card editor</title>
+<style>
+  :root { --bg:#14151a; --card:#1f2128; --line:#343744; --ink:#e9e6df; --dim:#9a9aa6; --gold:#e3b653; --ok:#6fcf8e; --bad:#e8707a; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:14px/1.35 system-ui, Segoe UI, sans-serif; }
+  header { position:sticky; top:0; z-index:5; background:#101116; border-bottom:1px solid var(--line); padding:10px 14px; display:flex; flex-wrap:wrap; gap:10px; align-items:center; }
+  header h1 { font-size:16px; margin:0 10px 0 0; color:var(--gold); }
+  select, input, textarea, button { background:#2a2c36; color:var(--ink); border:1px solid var(--line); border-radius:6px; padding:5px 8px; font:inherit; }
+  input[type=number] { width:64px; } input[type=search] { width:170px; }
+  button { cursor:pointer; } button:hover { border-color:var(--gold); }
+  button.go { background:var(--gold); color:#1b1500; border-color:var(--gold); font-weight:600; }
+  label.chk { display:flex; gap:5px; align-items:center; color:var(--dim); }
+  #count { color:var(--dim); margin-left:auto; }
+  main { display:grid; grid-template-columns:repeat(auto-fill, minmax(640px, 1fr)); gap:14px; padding:14px; }
+  .item { background:var(--card); border:1px solid var(--line); border-radius:10px; display:flex; gap:12px; padding:10px; }
+  .item.edited { border-color:#8a7440; } .item.flag { box-shadow:0 0 0 2px #5a7ee0 inset; }
+  .art { width:150px; flex:none; display:flex; flex-direction:column; gap:6px; }
+  .art img { width:100%; border-radius:6px; background:#0c0c10; display:block; cursor:zoom-in; min-height:40px; }
+  .art small { color:var(--dim); text-align:center; }
+  .body { flex:1; min-width:0; }
+  .head { display:flex; align-items:baseline; gap:8px; margin-bottom:6px; }
+  .head b { font-size:15px; } .head span { color:var(--dim); font-size:12px; }
+  .head .saved { margin-left:auto; color:var(--ok); font-size:12px; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(112px, 1fr)); gap:6px 10px; }
+  .grid label { display:flex; flex-direction:column; font-size:11px; color:var(--dim); gap:2px; }
+  .grid input, .grid select { width:100%; color:var(--ink); }
+  fieldset { border:1px solid var(--line); border-radius:6px; margin:8px 0 0; padding:6px 8px 8px; }
+  legend { color:var(--gold); font-size:11px; padding:0 4px; }
+  textarea { width:100%; min-height:56px; margin-top:8px; resize:vertical; }
+  .row { display:flex; gap:10px; align-items:center; margin-top:4px; flex-wrap:wrap; }
+  .item.hero { align-items:flex-start; }
+  .prev { flex:none; width:170px; position:sticky; top:64px; align-self:flex-start; }
+  .prev .cardhost { display:block; width:166px; margin:0 auto 8px; }
+  .prev.wide { width:226px; } .prev.wide .cardhost { width:218px; }
+  .ic { width:1.1em; height:1.1em; vertical-align:-.2em; margin-right:3px; color:var(--gold); display:inline-block; }
+  .vpchip { font:800 9px/1 system-ui; color:#1b1500; background:var(--gold); border-radius:8px; padding:2px 4px; vertical-align:1px; }
+  .sl { display:inline-flex; align-items:center; gap:3px; } .sl .ic { margin:0; width:1.3em; height:1.3em; }
+  .locs .ic { margin-right:2px; }
+  .lt { display:flex; align-items:center; white-space:nowrap; }
+  .prev small { display:block; text-align:center; color:var(--dim); margin-top:4px; }
+  .locs { display:flex; flex-wrap:wrap; gap:6px; margin-top:2px; }
+  .locs label { display:flex; gap:6px; align-items:center; background:#2a2c36; border:1px solid var(--line); border-radius:16px; padding:4px 10px; cursor:pointer; color:var(--ink); font-size:13px; }
+  .locs label:has(input:checked) { border-color:var(--gold); background:#3a3320; }
+  .locs label.all { margin-left:auto; }
+  .locs input { accent-color:var(--gold); }
+  .hint { color:var(--dim); font-size:12px; margin:4px 0 0; }
+  .slots { display:flex; gap:6px; flex-wrap:wrap; margin-top:6px; }
+  .slots select { min-width:120px; }
+  details.notes { margin-top:8px; } details.notes summary { cursor:pointer; color:var(--dim); }
+  #zoom { position:fixed; inset:0; background:#000d; display:none; align-items:center; justify-content:center; z-index:20; cursor:zoom-out; }
+  #zoom img { max-width:92vw; max-height:92vh; border-radius:8px; }
+  #toast { position:fixed; bottom:14px; left:50%; transform:translateX(-50%); background:#2a2c36; border:1px solid var(--gold); padding:10px 16px; border-radius:8px; display:none; max-width:80vw; z-index:30; }
+  #prompt { position:fixed; inset:8% 10%; background:var(--card); border:1px solid var(--gold); border-radius:10px; padding:14px; display:none; z-index:25; flex-direction:column; gap:8px; }
+  #prompt textarea { flex:1; margin:0; font:12px/1.4 Consolas, monospace; }
+
+  /* ---- phone: a list of rows; tap one to open it full screen; the Card button shows its live render ---- */
+  .bar, #ftoggle { display:none; }
+  .filters { display:contents; }
+  body.phone header { padding:8px 10px; gap:8px; }
+  body.phone header h1 { flex:1; margin:0; }
+  body.phone #ftoggle { display:inline-block; }
+  body.phone .filters { display:none; width:100%; flex-wrap:wrap; gap:8px; }
+  body.phone header.fopen .filters { display:flex; }
+  body.phone select, body.phone input, body.phone textarea, body.phone button { font-size:16px; padding:9px 10px; }
+  body.phone .filters select, body.phone .filters input { flex:1 1 42%; min-width:0; width:auto; }
+  body.phone #count { width:100%; margin:0; }
+  body.phone main { display:block; padding:8px; }
+  body.phone .item { display:block; margin-bottom:8px; padding:12px; }
+  body.phone .item:not(.open) { cursor:pointer; }
+  body.phone .item:not(.open) .body > *:not(.head) { display:none; }
+  body.phone .item:not(.open) .prev { display:none; }
+  body.phone .item .head { margin:0; }
+  body.phone .item.edited:not(.open) .head b::after { content:' •'; color:var(--gold); }
+  body.phone .item.open { position:fixed; inset:0; z-index:12; border-radius:0; overflow:auto; margin:0; padding:0 12px 90px; border:0; }
+  body.phone .item.open .bar { display:flex; position:sticky; top:0; z-index:3; background:#101116; margin:0 -12px 10px; padding:8px 12px; gap:8px; align-items:center; border-bottom:1px solid var(--line); }
+  .bar b { flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--gold); }
+  body.phone .item.open .prev { display:none; }
+  body.phone .item.open.showprev .prev { display:flex; position:fixed; left:0; right:0; bottom:0; top:auto; width:auto; max-height:60vh; overflow:auto; z-index:14; background:#101116; border-top:2px solid var(--gold); padding:10px; gap:12px; justify-content:safe center; align-items:flex-start; flex-wrap:nowrap; }
+  body.phone .prev .cardhost { width:200px; flex:none; margin:0; } body.phone .prev.wide .cardhost { width:172px; }
+  body.phone .prev small { display:none; }
+  body.phone .grid { grid-template-columns:repeat(2, 1fr); }
+  body.phone .slots select { min-width:0; flex:1 1 40%; }
+  body.phone .locs label { padding:8px 12px; }
+  body.phone #prompt { inset:4%; }
+  body.phone #toast { max-width:92vw; }
+</style></head>
+<body>
+<header>
+  <h1>Card editor</h1>
+  <button id="ftoggle">Filters</button>
+  <button class="go" id="copyall">Copy changes</button>
+  <div class="filters">
+  <select id="edition"><option value="fantasy">Hearth &amp; Hero</option><option value="haunted">Hollow Manor</option></select>
+  <select id="style" title="Art style"></select>
+  <select id="type"></select>
+  <select id="sub"></select>
+  <select id="faction"><option value="">Both factions</option><option value="A">Faction A</option><option value="B">Faction B</option></select>
+  <select id="show"><option value="">All</option><option value="edited">Edited</option><option value="notes">With notes</option><option value="flag">Flagged to process</option></select>
+  <input id="q" type="search" placeholder="Search name">
+  <span id="count"></span>
+  <button class="go" id="send">Send notes to AI (<span id="nflag">0</span>)</button>
+  </div>
+</header>
+<main id="list"></main>
+<div id="zoom"><img></div><div id="toast"></div>
+<div id="prompt"><b>Prompt for the AI model</b><textarea readonly></textarea><div class="row"><button id="copy">Copy</button><button id="close">Close</button></div></div>
+<script>
+const $ = s => document.querySelector(s);
+let D, S, TIMERS = {}, BASELINE = { tiles: {}, guests: {}, ladder: {}, notes: {} };
+// Phone/hosted copy: no server, so edits live in this browser and are sent on as text ("Copy changes").
+const STATIC = !['127.0.0.1', 'localhost'].includes(location.hostname);
+const MINE = 'hg.editor.state';
+const isO = x => x !== null && typeof x === 'object';
+const canon = x => isO(x) ? (Array.isArray(x) ? x.map(canon) : Object.fromEntries(Object.keys(x).sort().map(k => [k, canon(x[k])]))) : x;
+const same = (a, b) => (isO(a) || isO(b)) ? JSON.stringify(canon(a)) === JSON.stringify(canon(b)) : (a === b || (a == null && (b === 0 || b === false || b === '')));
+const SKIP = ['names', 'deck', 'id', 'inLadder'];
+function diffJs(base, nw) {
+  const out = {};
+  for (const [k, v] of Object.entries(nw)) {
+    if (SKIP.includes(k)) continue;
+    if ((k === 'front' || k === 'back') && isO(v) && isO(base[k])) {
+      const d = {}; for (const [kk, vv] of Object.entries(v)) if (!same(base[k][kk], vv)) d[kk] = vv;
+      if (Object.keys(d).length) out[k] = d;
+    } else if (!same(base[k], v)) out[k] = v;
+  }
+  for (const k of Object.keys(base)) if (!(k in nw) && !SKIP.includes(k)) out[k] = null;
+  return out;
+}
+const baseOf = (kind, id) => (kind === 'tiles' ? D.tiles : D.guests.filter(g => (g.deck === 'ladder') === (kind === 'ladder'))).find(x => x.id === id);
+const keepMine = () => { if (STATIC) localStorage.setItem(MINE, JSON.stringify(S)); };
+const NUM_TILE = [['level','Level (renown)'],['mod','Price adjust'],['copies','Copies']];
+const SIDE = [['vp','VP'],['money','Coin'],['rep','Renown pips'],['invite','Invite'],['noble','Prestige invite'],['dismiss','Dismiss'],['hire','Hire servant'],['pick','See 2 commons, keep 1']];
+const NUM_GUEST = [['vp','VP'],['money','Coin'],['rep','Renown pips'],['invite','Invite'],['noble','Prestige invite'],['dismiss','Dismiss'],
+  ['same','Draw: same deck'],['up','Draw: next deck'],['leap','Draw: skip deck']];
+const LOCS = [['quest','hall'],['delve','sport'],['battle','grand'],['district','land']];
+const HIREABLE = ['steward','keeper','aideA','aideB','runner'];
+const ROLE_OPTS = () => D.roles.map(r => [r, ((D.roleNames[r] || [r])[0])]);
+const SLOT_OPTS = () => { const f = D.factionNames[ed()] || {}; return ed() === 'fantasy'
+  ? [['any','Any hero'],['A','Steel · ' + (f.A || ['Blade'])[0]],['B','Magic · ' + (f.B || ['Arcane'])[0]],['family','Family']]
+  : [['any','Any guest'],['A','Faction A'],['B','Faction B'],['family','Family']]; };
+// A count dropdown and one dropdown per slot.
+function picker(name, label, list, opts, min, max, fill) {
+  const counts = []; for (let i = min; i <= max; i++) counts.push(`<option ${i === list.length ? 'selected' : ''}>${i}</option>`);
+  return `<div style="grid-column:1/-1"><label><span class="lt">${ico(name === 'guests' ? '@person' : '#steward')}${label}</span><select data-count="${name}" style="width:90px">${counts.join('')}</select></label>
+    <div class="slots">${list.map((v, i) => `<span class="sl"><i>${slotIcon(name, v)}</i><select data-slot="${name}" title="${label} ${i + 1}">${opts.map(([val, n]) => `<option value="${val}" ${val === v ? 'selected' : ''}>${n}</option>`).join('')}</select></span>`).join('')}</div></div>`;
+}
+
+async function load() {
+  const j = await (await fetch(STATIC ? 'editor_data.json' : '/api/data')).json();
+  D = j.base; S = j.state; STYLES = j.styles;
+  S.notes = S.notes || {};
+  if (STATIC) {
+    BASELINE = JSON.parse(JSON.stringify(S));
+    try { const mine = JSON.parse(localStorage.getItem(MINE) || 'null'); if (mine) { S = mine; S.notes = S.notes || {}; } } catch (e) { /* ignore */ }
+    $('#send').style.display = 'none';
+  }
+  fill(); await initPreview(); draw();
+}
+let STYLES = {};
+function ed() { return $('#edition').value; }
+function fill() {
+  const e = ed();
+  $('#style').innerHTML = (STYLES[e] || []).map(s => `<option>${s}</option>`).join('');
+  $('#type').innerHTML = `<option value="tiles">Tiles</option><option value="heroes">${e === 'fantasy' ? 'Heroes' : 'Guests'}</option><option value="family">Family and patrons</option>`;
+  subFill();
+}
+function subFill() {
+  const t = $('#type').value, e = ed();
+  const cats = D.catNames[e];
+  let opts = [['', 'All']];
+  if (t === 'tiles') opts = opts.concat([['hall','x'],['land','x'],['grand','x'],['sport','x'],['craft','x'],['relic','x']].map(([c]) => [c, (cats[c] || [c])[0]]), [['start','Starting tiles'], ['perm','Permanent (no flip side)']]);
+  if (t === 'heroes') opts = e === 'fantasy' ? opts.concat(D.rarities.map((r, i) => [String(i + 1), r])) : opts.concat([['1','Common'],['2','Noble']]);
+  $('#sub').innerHTML = opts.map(([v, n]) => `<option value="${v}">${n}</option>`).join('');
+  $('#faction').style.display = t === 'tiles' ? 'none' : '';
+}
+const kindOf = it => it.cat !== undefined ? 'tiles' : (it.deck === 'ladder' ? 'ladder' : 'guests');
+const edit = (kind, id) => (S[kind] || (S[kind] = {}))[id];
+// Some tiles are filed differently by an edition (Hearth & Hero makes the Missing Patrol a battle with two steel slots).
+const themeTile = id => (ed() === 'fantasy' && D.themeTiles && D.themeTiles.fantasy[id]) || null;
+function withTheme(m) {
+  const t = m.cat !== undefined && themeTile(m.id);
+  if (!t) return m;
+  const out = Object.assign({}, m, { locked: Object.keys(t).filter(k => t[k] !== undefined), baseCat: m.cat, baseGuests: m.guests });
+  if (t.cat) out.cat = t.cat;
+  if (t.guests) out.guests = t.guests;
+  return out;
+}
+function merged(it) {
+  const kind = kindOf(it), o = edit(kind, it.id);
+  const m = JSON.parse(JSON.stringify(it));
+  if (!o) return withTheme(m);
+  for (const k of Object.keys(o)) {
+    if (kind === 'tiles' && (k === 'front' || k === 'back')) m[k] = o[k] === null ? null : Object.assign({}, m[k] || {}, o[k]);
+    else if (o[k] === null) delete m[k]; else m[k] = o[k];
+  }
+  return withTheme(m);
+}
+function items() {
+  const t = $('#type').value, e = ed(), sub = $('#sub').value, f = $('#faction').value, show = $('#show').value, q = $('#q').value.toLowerCase();
+  let list;
+  if (t === 'tiles') list = D.tiles.filter(x => !sub || (sub === 'start' ? x.start : sub === 'perm' ? !x.back : x.cat === sub));
+  else {
+    const deck = e === 'fantasy' ? 'ladder' : 'classic';
+    list = D.guests.filter(g => t === 'family' ? g.deck === 'shared' : g.deck === deck);
+    if (t === 'heroes' && sub) list = list.filter(g => e === 'fantasy' ? String(g.rarity) === sub : String(g.tier) === sub);
+    if (f) list = list.filter(g => g.faction === f);
+  }
+  return list.filter(x => {
+    const k = kindOf(x), key = k + ':' + x.id, n = S.notes[key];
+    if (show === 'edited' && !edit(k, x.id)) return false;
+    if (show === 'notes' && !(n && n.text)) return false;
+    if (show === 'flag' && !(n && n.process)) return false;
+    return !q || (x.names[e] || '').toLowerCase().includes(q) || x.id.toLowerCase().includes(q);
+  });
+}
+const img = (id, label) => `<div><img loading="lazy" src="/art/${ed()}/${$('#style').value}/${id}.jpg" onerror="this.style.display='none'" onclick="zoom(this)"><small>${label}</small></div>`;
+// Icons from the game itself, shown before each parameter name.
+function ico(name) {
+  const I = FRAME && FRAME.contentWindow.Icons; if (!I) return '';
+  const t = k => I.svg(I.key(ed(), k));
+  if (name[0] === '@') return I.svg(name.slice(1)) + ' ';
+  if (name[0] === '#') return t(name.slice(1)) + ' ';
+  const k = name === 'at.cat' ? 'at.cat' : name.split('.').pop();
+  const m = { vp: '<span class="vpchip">VP</span> ', money: I.svg('coin') + ' ', rep: t('rep') + ' ', invite: I.svg('cards') + ' ', noble: I.svg('crown') + ' ',
+    dismiss: I.svg('door') + ' ', hire: I.svg('hire') + ' ', pick: I.svg('cards') + ' ', same: I.svg('cards') + ' ', up: I.svg('cards') + ' ', leap: I.svg('cards') + ' ',
+    level: I.svg('die') + ' ', req: I.svg('die') + ' ', mod: I.svg('coin') + ' ', copies: I.svg('tiles') + ' ', cat: t('hall') + ' ', 'at.cat': I.svg('target') + ' ',
+    faction: t('A') + ' ', rarity: I.svg('star') + ' ', serves: t('aideA') + ' ', recruit: I.svg('hire') + ' ', escort: I.svg('person') + ' ' };
+  return m[k] || '';
+}
+const slotIcon = (name, v) => { const I = FRAME.contentWindow.Icons, t = k => I.svg(I.key(ed(), k));
+  return name === 'guests' ? (v === 'any' ? I.svg('person') : v === 'family' ? I.svg('house') : t(v)) : t(v); };
+function num(name, label, v, extra = '') { return `<label><span class="lt">${ico(name)}${label}</span><input type="number" step="${extra || 1}" data-f="${name}" value="${v ?? 0}"></label>`; }
+function sel(name, label, opts, v) { return `<label><span class="lt">${ico(name)}${label}</span><select data-f="${name}">${opts.map(o => `<option value="${o[0]}" ${String(o[0]) === String(v) ? 'selected' : ''}>${o[1]}</option>`).join('')}</select></label>`; }
+
+function card(base) {
+  const it = merged(base), kind = kindOf(it), e = ed(), key = kind + ':' + it.id, n = S.notes[key] || {};
+  const name = it.names[e] || it.id;
+  const cats = D.catNames[e], catOpts = D.categories.map(c => [c, (cats[c] || [c])[0]]);
+  let art, form;
+  if (kind === 'tiles') {
+    art = '';
+    form = `<div class="grid">${sel('cat', 'Type', catOpts, it.cat)}${NUM_TILE.map(([f, l]) => num(f, l, it[f], f === 'mod' ? 100 : 1)).join('')}</div>
+      <fieldset><legend>${ico('@person')}Needs</legend><div class="grid">
+        ${picker('guests', 'Hero slots', it.guests || [], SLOT_OPTS(), 0, 6, 'any')}
+        ${picker('staff', 'Servant jobs', it.staff || [], ROLE_OPTS(), 0, 4, 'steward')}</div></fieldset>
+      <fieldset><legend>${ico('@coin')}Reward, front</legend><div class="grid">${SIDE.map(([f, l]) => num('front.' + f, l, it.front[f] || 0, f === 'money' ? 100 : 1)).join('')}</div></fieldset>
+      <fieldset><legend><label class="chk" style="display:inline-flex"><input type="checkbox" data-f="hasback" ${it.back ? 'checked' : ''}> Reward, flipped (improved)</label></legend>
+        <div class="grid" ${it.back ? '' : 'style="opacity:.35"'}>${SIDE.map(([f, l]) => num('back.' + f, l, (it.back || {})[f] || 0, f === 'money' ? 100 : 1)).join('')}</div></fieldset>`;
+  } else {
+    const ladder = kind === 'ladder', family = kind === 'guests' && it.tier === 0 || it.deck === 'shared';
+    art = '';
+    const at = it.at || {}, fn = D.factionNames[e] || {};
+    const facOpts = e === 'fantasy' ? [['A', 'Steel · ' + (fn.A || ['Blade'])[0]], ['B', 'Magic · ' + (fn.B || ['Arcane'])[0]]] : [['A', 'A'], ['B', 'B']];
+    const comp = it.service ? (it.aide || (it.faction === 'A' ? 'aideA' : 'aideB')) : '';
+    const apt = it.apt || {};
+    const everywhere = !!it.any || LOCS.every(([k]) => apt[k] > 0);
+    const locs = ladder ? (it.any && family ? `<p class="hint">The family goes on any kind of tile.</p>` :
+      `<div class="locs">${LOCS.map(([k, cat]) => { const c = cats[cat] || [cat, '']; return `<label><input type="checkbox" data-loc="${k}" ${everywhere || apt[k] > 0 ? 'checked' : ''}> ${ico('#' + cat)}${c[0]}</label>`; }).join('')}
+        <label class="all"><input type="checkbox" data-loc-all ${everywhere ? 'checked' : ''}> ∞ Anywhere</label></div>
+        <p class="hint">Tick every place this hero will go. All four counts as anywhere (∞).</p>`) : '';
+    form = `<div class="grid">
+      ${sel('faction', 'Affinity', facOpts, it.faction)}
+      ${ladder ? sel('rarity', 'Rarity', D.rarities.map((r, i) => [i + 1, r]), it.rarity) : ''}
+      ${num(ladder ? 'req' : 'level', ladder ? 'Level (renown needed = dice)' : 'Renown needed', ladder ? it.req : it.level)}
+      ${kind === 'guests' && it.tier !== 0 ? sel('tier', 'Kind', [[1, 'Common'], [2, 'Noble']], it.tier) : ''}
+    </div>
+    ${ladder ? `<fieldset><legend>${ico('#hall')}Can go to</legend>${locs}</fieldset>` : ''}
+    <fieldset><legend>${ico('#aideA')}Companions</legend><div class="grid">
+      <label><span class="lt">${ico('#aideA')}Needs a companion</span><select data-comp>${[['', 'None'], ...ROLE_OPTS().filter(r => HIREABLE.includes(r[0]))].map(([v, n]) => `<option value="${v}" ${v === comp ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
+      ${sel('escort', 'Also needs', [['', 'nobody'], ...ROLE_OPTS().filter(r => HIREABLE.includes(r[0]))], it.escort || '')}</div></fieldset>
+    <fieldset><legend>${ico('@coin')}Reward when sent out</legend><div class="grid">${NUM_GUEST.filter(([f]) => (ladder || !['same', 'up', 'leap'].includes(f)) && !(ladder && ['invite', 'noble'].includes(f))).map(([f, l]) => num(f, l, it[f] || 0, f === 'money' ? 100 : 1)).join('')}</div></fieldset>
+    <fieldset><legend>${ico('#steward')}Servant work</legend><div class="grid">
+      ${sel('serves', 'Works as', [['', 'no'], ...ROLE_OPTS()], it.serves || '')}
+      ${sel('recruit', 'Hires a', [['', 'no'], ...ROLE_OPTS()], it.recruit || '')}</div></fieldset>
+    <fieldset><legend>${ico('@target')}Bonus at a kind of tile</legend><div class="grid">
+      ${sel('at.cat', 'Tile type', [['', 'none'], ...D.categories.map(c => [c, (cats[c] || [c])[0]])], at.cat || '')}
+      ${num('at.money', 'Coin bonus', at.money || 0, 100)}${num('at.rep', 'Pips bonus', at.rep || 0)}</div></fieldset>`;
+  }
+  const edited = edit(kind, it.id);
+  if (it.locked) {
+    const names = it.locked.map(k => k === 'cat' ? 'its type' : 'its hero slots').join(' and ');
+    for (const f of ['data-f="cat"', 'data-count="guests"', 'data-slot="guests"']) if ((it.locked.includes('cat') && f === 'data-f="cat"') || (it.locked.includes('guests') && f !== 'data-f="cat"')) form = form.split(f).join(f + ' disabled');
+    form = `<p class="hint" style="color:var(--gold)">In Hearth &amp; Hero this tile has ${names} set by the edition (js/themes/fantasy.js), so the preview shows that, and those fields are locked here.</p>` + form;
+  }
+  const hero = true;
+  return `<div class="item ${hero ? 'hero' : ''} ${edited ? 'edited' : ''} ${n.process ? 'flag' : ''}" data-kind="${kind}" data-id="${it.id}">
+    <div class="bar"><button data-back>‹ List</button><b>${name}</b><button data-showprev>Card</button></div>
+    ${hero ? `<div class="prev ${kind === 'tiles' ? 'wide' : ''}"><div class="cardhost"></div>${kind === 'tiles' ? '<div class="cardhost back"></div>' : ''}<small>Live preview</small></div>` : `<div class="art">${art}</div>`}
+    <div class="body"><div class="head"><b>${name}</b><span>${it.id}${kind === 'tiles' ? '' : ' · faction ' + it.faction}</span><span class="saved"></span></div>
+      ${form}
+      <details class="notes" open><summary>Custom text: shown on the card, and sent to the AI as a rule to build</summary>
+      <textarea data-note placeholder="e.g. 'Also draws a favour if two Quests are open.'">${esc(n.text || '')}</textarea></details>
+      <div class="row"><label class="chk"><input type="checkbox" data-process ${n.process ? 'checked' : ''}> Process (send to AI)</label>
+        ${n.sent ? `<span style="color:var(--dim)">last sent ${n.sent}</span>` : ''}
+        <button data-reset style="margin-left:auto" ${edited ? '' : 'disabled'}>Reset to original</button></div></div></div>`;
+}
+const esc = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;');
+function draw() {
+  const list = items();
+  $('#list').innerHTML = list.map(card).join('');
+  $('#count').textContent = list.length + ' shown';
+  paintAll();
+  $('#nflag').textContent = Object.values(S.notes).filter(n => n.process && n.text && n.text.trim() && !n.sent).length;
+}
+function readCard(el) {
+  const kind = el.dataset.kind, id = el.dataset.id;
+  const base = (kind === 'tiles' ? D.tiles : D.guests.filter(g => (g.deck === 'ladder') === (kind === 'ladder'))).find(x => x.id === id);
+  const v = JSON.parse(JSON.stringify(base));
+  const list = s => s.split(',').map(x => x.trim()).filter(Boolean);
+  for (const inp of el.querySelectorAll('[data-f]')) {
+    const f = inp.dataset.f; let val = inp.type === 'checkbox' ? inp.checked : inp.value;
+    if (inp.type === 'number') val = Number(val) || 0;
+    if (f === 'hasback') { if (!val) v.back = null; else if (!v.back) v.back = { vp: 0, money: 0, rep: 0, invite: 0, noble: 0, dismiss: 0 }; continue; }
+
+    if (f.includes('.')) {
+      const [a, b] = f.split('.');
+      if (a === 'at') { v.at = v.at || {}; if (val === '' || val === 0) delete v.at[b]; else v.at[b] = val; }
+      else if (v[a]) v[a][b] = val;
+      continue;
+    }
+    if (f === 'serves' || f === 'recruit' || f === 'escort') { if (val) v[f] = val; else delete v[f]; continue; }
+    if (['rarity', 'tier'].includes(f)) val = Number(val);
+    v[f] = val;
+  }
+  for (const [name, fill] of [['guests', 'any'], ['staff', 'steward']]) {
+    const cnt = el.querySelector(`[data-count="${name}"]`);
+    if (!cnt) continue;
+    const have = [...el.querySelectorAll(`[data-slot="${name}"]`)].map(x => x.value);
+    v[name] = Array.from({ length: Number(cnt.value) }, (_, i) => have[i] || fill);
+  }
+  const comp = el.querySelector('[data-comp]');
+  if (comp) {
+    const dflt = v.faction === 'A' ? 'aideA' : 'aideB';
+    v.service = !!comp.value;
+    if (comp.value && comp.value !== dflt) v.aide = comp.value; else delete v.aide;
+  }
+  const locs = [...el.querySelectorAll('[data-loc]')];
+  if (locs.length && !(base.any && base.deck === 'shared')) {
+    const keep = base.apt || {};
+    v.apt = {};
+    locs.filter(x => x.checked).forEach(x => { v.apt[x.dataset.loc] = keep[x.dataset.loc] > 0 ? keep[x.dataset.loc] : 1; });
+    if (locs.every(x => x.checked)) v.any = true; else delete v.any;
+  }
+  const th = base.cat !== undefined && themeTile(base.id);
+  if (th) { const mm = merged(base); if (th.cat) v.cat = mm.baseCat; if (th.guests) v.guests = mm.baseGuests; }
+  if (v.at && !v.at.cat) delete v.at;
+  if (v.at && v.at.cat) { v.at.money = v.at.money || undefined; v.at.rep = v.at.rep || undefined; v.at = JSON.parse(JSON.stringify(v.at)); }
+  if (v.back === null && base.back === null) v.back = null;
+  const note = { text: el.querySelector('[data-note]').value, process: el.querySelector('[data-process]').checked };
+  return { kind, id, values: v, note };
+}
+async function persist(el) {
+  const { kind, id, values, note } = readCard(el);
+  let j;
+  if (STATIC) {
+    const d = diffJs(baseOf(kind, id), values), key0 = kind + ':' + id;
+    if (Object.keys(d).length) S[kind][id] = d; else delete S[kind][id];
+    if ((note.text || '').trim() || note.process) S.notes[key0] = { text: note.text, process: !!note.process }; else delete S.notes[key0];
+    keepMine();
+    j = { edit: S[kind][id], note: S.notes[key0] };
+  } else {
+    const r = await fetch('/api/save', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ kind, id, values, note }) });
+    j = await r.json();
+  }
+  if (j.edit) S[kind][id] = j.edit; else delete S[kind][id];
+  const key = kind + ':' + id;
+  if (j.note) S.notes[key] = j.note; else delete S.notes[key];
+  el.classList.toggle('edited', !!j.edit); el.classList.toggle('flag', !!(j.note && j.note.process));
+  el.querySelector('[data-reset]').disabled = !j.edit;
+  const s = el.querySelector('.saved'); s.textContent = 'saved'; setTimeout(() => s.textContent = '', 1500);
+  $('#nflag').textContent = Object.values(S.notes).filter(n => n.process && n.text && n.text.trim() && !n.sent).length;
+}
+function later(el, redraw) {
+  clearTimeout(TIMERS[el.dataset.id]);
+  TIMERS[el.dataset.id] = setTimeout(async () => { await persist(el); if (redraw) { const y = scrollY, top = el.scrollTop, keep = ['open', 'showprev'].filter(c => el.classList.contains(c)); const id = el.dataset.id, k = el.dataset.kind; el.outerHTML = card(baseOf(k, id)); const nel = document.querySelector(`.item[data-kind="${k}"][data-id="${id}"]`); keep.forEach(c => nel.classList.add(c)); paintAll(); scrollTo(0, y); nel.scrollTop = top; } }, 450);
+}
+// ---- live card preview: the game's own card renderer and stylesheet, inside a shadow root so the editor's styles can't touch it.
+let FRAME, GAMECSS = '';
+const theme = () => (ed() === 'fantasy' ? 'trials' : 'haunted');
+async function initPreview() {
+  if (FRAME) return;
+  FRAME = document.createElement('iframe'); FRAME.src = 'render.html'; FRAME.style.display = 'none'; document.body.appendChild(FRAME);
+  await new Promise(r => FRAME.addEventListener('load', r));
+  const css = await (await fetch('css/style.css')).text();
+  GAMECSS = css.replace(/(^|\})\s*body((?:\.[\w-]+)*)\s*\{/g, (m, pre, cls) => `${pre}\n${cls ? ':host(' + cls + ')' : ':host'} {`);
+}
+function paint(el) {
+  const hosts = el.querySelectorAll('.cardhost');
+  if (!hosts.length || !FRAME || !FRAME.contentWindow.HeroCard) return;
+  const { kind, values, note } = readCard(el);
+  for (const t of ['trials', 'fantasy', 'haunted']) localStorage.setItem('housegames.art.' + t, $('#style').value);
+  const th = kind === 'tiles' && themeTile(values.id);
+  if (th) { if (th.cat) values.cat = th.cat; if (th.guests) values.guests = th.guests; }
+  const w = FRAME.contentWindow, custom = (note.text || '').trim();
+  // Hosted copy: pictures come as one script per style; draw again once it has arrived.
+  if (STATIC && w.ArtPacks && !w.ArtPacks[ed() + '/' + $('#style').value] && (el._tries = (el._tries || 0) + 1) < 25) setTimeout(() => paint(el), 500);
+  hosts.forEach((host, n) => {
+    host.className = (ed() === 'fantasy' ? 'cardhost theme-fantasy theme-trials' : 'cardhost theme-haunted') + (n ? ' back' : '');
+    const root = host.shadowRoot || host.attachShadow({ mode: 'open' });
+    if (!root.querySelector('style')) root.innerHTML = `<style>${GAMECSS}\n.guest,.tile{margin:0}
+      .custom{margin:6px 0 0;padding:3px 6px;border:1px dashed var(--gilt);border-radius:5px;color:var(--gilt-hi);font:italic 11.5px/1.3 var(--font);text-align:left;white-space:pre-wrap;background:#0007}</style><div class="holder"></div>`;
+    const slot = root.querySelector('.holder');
+    host.style.display = n && !values.back ? 'none' : '';
+    slot.innerHTML = kind === 'tiles' ? w.TileCard(values, theme(), !!n) : w.HeroCard(values, theme());
+    // Any text that the fields alone would not write: the notes, shown as the card would carry them.
+    if (custom && !n) {
+      const into = slot.querySelector('.plaque') || slot.querySelector('.info');
+      if (into) { const d = document.createElement('div'); d.className = 'custom'; d.textContent = custom; into.insertBefore(d, into.querySelector('footer')); }
+    }
+  });
+}
+const mq = matchMedia('(max-width:760px)');
+const isPhone = () => document.body.classList.contains('phone');
+const setPhone = () => document.body.classList.toggle('phone', mq.matches || /[?&]phone/.test(location.search));
+setPhone(); mq.addEventListener('change', () => { setPhone(); draw(); });
+const paintAll = () => document.querySelectorAll(isPhone() ? '.item.open' : '.item.hero').forEach(paint);
+function closeItems() { document.querySelectorAll('.item.open').forEach(e => e.classList.remove('open', 'showprev')); document.body.style.overflow = ''; }
+addEventListener('popstate', closeItems);
+
+$('#list').addEventListener('input', e => {
+  const el = e.target.closest('.item'); if (!el) return;
+  // "Anywhere" ticks every place; ticking all four places ticks "Anywhere".
+  if (e.target.matches('[data-loc-all]')) el.querySelectorAll('[data-loc]').forEach(x => x.checked = e.target.checked);
+  if (e.target.matches('[data-loc]')) { const all = el.querySelector('[data-loc-all]'); all.checked = [...el.querySelectorAll('[data-loc]')].every(x => x.checked); }
+  if (e.target.matches('[data-slot]')) e.target.previousElementSibling.innerHTML = slotIcon(e.target.dataset.slot, e.target.value);
+  paint(el);
+  if (!e.target.matches('[data-f="hasback"],[data-f="at.cat"],[data-count]')) later(el);
+});
+$('#list').addEventListener('change', e => { const el = e.target.closest('.item'); if (el && e.target.matches('[data-f="hasback"],[data-f="at.cat"],[data-count],[data-process]')) later(el, !e.target.matches('[data-process]')); });
+$('#list').addEventListener('click', async e => {
+  const el = e.target.closest('.item'); if (!el) return;
+  if (isPhone()) {
+    if (!el.classList.contains('open')) { el.classList.add('open'); document.body.style.overflow = 'hidden'; el.scrollTop = 0; history.pushState({ open: 1 }, ''); paint(el); return; }
+    if (e.target.matches('[data-back]')) { history.back(); return; }
+    if (e.target.matches('[data-showprev]')) { el.classList.toggle('showprev'); e.target.textContent = el.classList.contains('showprev') ? 'Hide card' : 'Card'; paint(el); return; }
+  }
+  if (!e.target.matches('[data-reset]')) return;
+  if (STATIC) { delete S[el.dataset.kind][el.dataset.id]; keepMine(); }
+  else await fetch('/api/reset', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ kind: el.dataset.kind, id: el.dataset.id }) });
+  delete S[el.dataset.kind][el.dataset.id];
+  const keep = ['open', 'showprev'].filter(c => el.classList.contains(c));
+  const k = el.dataset.kind, id = el.dataset.id; el.outerHTML = card(baseOf(k, id));
+  const nel = document.querySelector(`.item[data-kind="${k}"][data-id="${id}"]`); keep.forEach(c => nel.classList.add(c)); paintAll();
+});
+$('#ftoggle').onclick = () => $('header').classList.toggle('fopen');
+['edition', 'style', 'type', 'sub', 'faction', 'show'].forEach(id => $('#' + id).addEventListener('change', () => {
+  if (id === 'edition') fill(); if (id === 'type') subFill(); draw();
+}));
+$('#q').addEventListener('input', draw);
+function zoom(img) { $('#zoom img').src = img.src; $('#zoom').style.display = 'flex'; }
+$('#zoom').onclick = () => $('#zoom').style.display = 'none';
+function toast(t) { const el = $('#toast'); el.textContent = t; el.style.display = 'block'; setTimeout(() => el.style.display = 'none', 6000); }
+$('#send').onclick = async () => {
+  const r = await fetch('/api/process', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+  const j = await r.json(); toast(j.message);
+  if (j.ok) { await load(); if (!j.launched) { $('#prompt textarea').value = j.prompt; $('#prompt').style.display = 'flex'; } }
+};
+$('#copy').onclick = () => { $('#prompt textarea').select(); navigator.clipboard.writeText($('#prompt textarea').value); toast('Copied'); };
+// Everything that differs from what the game currently has, as a message to paste into a Claude chat.
+function changesText() {
+  const name = (kind, b) => (kind === 'guests' ? b.names.haunted : b.names.fantasy) || b.id;
+  const out = [];
+  const val = (o, base, k) => (o && k in o ? o[k] : base[k]);
+  for (const kind of ['tiles', 'ladder', 'guests']) {
+    const ids = new Set([...Object.keys(S[kind] || {}), ...Object.keys(BASELINE[kind] || {})]);
+    for (const id of ids) {
+      const cur = S[kind][id] || null, was = BASELINE[kind][id] || null;
+      if (same(cur, was)) continue;
+      const b = baseOf(kind, id); if (!b) continue;
+      const lines = [];
+      for (const k of new Set([...Object.keys(cur || {}), ...Object.keys(was || {})])) {
+        if ((k === 'front' || k === 'back') && (isO(cur && cur[k]) || isO(was && was[k]) || isO(b[k]))) {
+          for (const kk of new Set([...Object.keys((cur && cur[k]) || {}), ...Object.keys((was && was[k]) || {})])) {
+            const o = val(was && was[k], b[k] || {}, kk), n = val(cur && cur[k], b[k] || {}, kk);
+            if (!same(o, n)) lines.push(`  ${k}.${kk}: ${JSON.stringify(o ?? 0)} -> ${JSON.stringify(n ?? 0)}`);
+          }
+          continue;
+        }
+        const o = val(was, b, k), n = val(cur, b, k);
+        if (!same(o, n)) lines.push(`  ${k}: ${JSON.stringify(o ?? null)} -> ${JSON.stringify(n ?? null)}`);
+      }
+      out.push(`${name(kind, b)} (${kind}:${id})${cur ? '' : ' - RESET to the original'}\n${lines.join('\n') || '  (override only)'}\n  override entry: ${JSON.stringify(cur)}`);
+    }
+  }
+  for (const key of new Set([...Object.keys(S.notes), ...Object.keys(BASELINE.notes || {})])) {
+    const a = ((S.notes[key] || {}).text || '').trim(), z = (((BASELINE.notes || {})[key] || {}).text || '').trim();
+    if (a === z) continue;
+    const [kind, id] = key.split(':'), b = baseOf(kind, id);
+    out.push(`Custom rule text for ${b ? name(kind, b) : id} (${key}): ${a ? JSON.stringify(a) : '(removed)'}`);
+  }
+  if (!out.length) return '';
+  return `Please apply these card edits to House Games (the folder with js/content.js, js/overrides.js and tools/editor_server.py).
+"tiles" and "ladder" (Hearth & Hero heroes) and "guests" (Hollow Manor) match the sections of js/overrides.js; each "override entry" is the whole entry for that id, replacing any existing one (null means remove it). "old -> new" is what changed. Where a custom rule text is given, implement it in the game and show it on the card. Then rebuild web/ and .play/ (python tools/build_web.py), and run node tests/rules.js.
+
+${out.join('\n\n')}
+`;
+}
+$('#copyall').onclick = async () => {
+  const text = changesText();
+  if (!text) return toast('No changes yet: nothing differs from the game as built.');
+  $('#prompt b').textContent = 'Changes to paste into a Claude chat';
+  $('#prompt textarea').value = text;
+  try { await navigator.clipboard.writeText(text); toast('Copied. Paste it into a Claude chat.'); }
+  catch (e) { $('#prompt').style.display = 'flex'; $('#prompt textarea').select(); toast('Copy blocked: select the text and copy it.'); }
+};
+$('#close').onclick = () => $('#prompt').style.display = 'none';
+load();
+</script></body></html>
