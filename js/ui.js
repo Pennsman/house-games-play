@@ -501,13 +501,21 @@
   function rollPanel() {
     const r = S.lastRoll, p = S.players[r.player], key = String(S.log.length);
     if (rolling.key !== key) rolling = { key, started: false, done: false, faces: r.dice.map(() => 0), landed: r.dice.map(() => false) };
-    const face = i => (rolling.landed[i] ? r.dice[i] : rolling.started ? rolling.faces[i] : '?');
     const head = !rolling.done ? `${esc(p.name)} at ${esc(T.tiles[r.tile])}` : r.ok ? 'Success!' : 'The roll fails';
     return `<div class="modal"><div class="rolled"><h2>${head}</h2>
       <p>${rolling.done ? `${r.sixes} six${r.sixes === 1 ? '' : 'es'}, needed ${r.need}.` : `Needs ${r.need} six${r.need > 1 ? 'es' : ''}.`}</p>
-      <div class="dice ${rolling.started ? '' : 'ready'}" data-roll="1">${r.dice.map((d, i) => `<i class="die ${rolling.landed[i] && d === 6 ? 'six' : ''} ${rolling.started && !rolling.landed[i] ? 'tumble' : ''}" data-i="${i}">${face(i)}</i>`).join('')}</div>
+      <div class="dice ${rolling.started ? '' : 'ready'}" data-roll="1">${r.dice.map((d, i) => cube(i, d, rolling.landed[i])).join('')}</div>
       <p>${rolling.done ? (r.ok ? 'The tile pays out.' : `The tile gives nothing, but the ${T.words.guests} still pay out.`) : rolling.started ? 'Rolling…' : '<b>Tap the dice to roll them.</b>'}</p>
       <div class="row"><button class="primary" data-act="rollOk" ${rolling.done ? '' : 'disabled'}>Continue</button></div></div></div>`;
+  }
+  // A real cube: six pipped faces in 3D. A tilt of the whole cube shows the face that should point at the player.
+  const PIPS = { 1: [4], 2: [0, 8], 3: [0, 4, 8], 4: [0, 2, 6, 8], 5: [0, 2, 4, 6, 8], 6: [0, 2, 3, 5, 6, 8] };
+  const FACE_TURN = { 1: [0, 0], 6: [0, 180], 2: [0, -90], 5: [0, 90], 3: [-90, 0], 4: [90, 0] };
+  const IDLE_TURN = 'rotateX(-24deg) rotateY(-32deg)';
+  const faceTurn = (v, a = 0, b = 0) => `rotateX(${FACE_TURN[v][0] + 360 * a}deg) rotateY(${FACE_TURN[v][1] + 360 * b}deg)`;
+  function cube(i, value, landed) {
+    const faces = [1, 2, 3, 4, 5, 6].map(n => `<s class="f f${n}">${Array.from({ length: 9 }, (_, k) => `<u${PIPS[n].includes(k) ? ' class="on"' : ''}></u>`).join('')}</s>`).join('');
+    return `<i class="die3 ${landed && value === 6 ? 'six' : ''}" data-i="${i}"><b class="cube" style="transform:${landed ? faceTurn(value) : IDLE_TURN}">${faces}</b></i>`;
   }
   let audio = null;
   function ping() {
@@ -526,23 +534,29 @@
     const r = S && S.lastRoll;
     if (!r || rolling.started) return;
     rolling.started = true;
-    const dieEl = i => document.querySelector(`.die[data-i="${i}"]`);
-    document.querySelector('.dice')?.classList.remove('ready');
-    r.dice.forEach((value, i) => {
-      const spin = setInterval(() => {
-        rolling.faces[i] = 1 + Math.floor(Math.random() * 6);
-        const el = dieEl(i); if (el) el.textContent = rolling.faces[i];
-      }, 70);
-      setTimeout(() => {
-        clearInterval(spin);
-        rolling.landed[i] = true;
-        const el = dieEl(i);
-        if (el) { el.textContent = value; el.classList.remove('tumble'); if (value === 6) { el.classList.add('six'); burst(middle(el), 14); } }
-        if (value === 6) ping();
-        if (rolling.landed.every(Boolean)) { rolling.done = true; setTimeout(draw, 350); }
-      }, 500 + Math.random() * 2000);
-    });
+    const dieEl = i => document.querySelector(`.die3[data-i="${i}"]`);
     draw();
+    const spin = () => (2 + Math.floor(Math.random() * 3)) * (Math.random() < 0.5 ? -1 : 1);
+    // Wait a frame so the cubes exist at their idle tilt, then send each one tumbling to its true face.
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      r.dice.forEach((value, i) => {
+        const ms = 500 + Math.random() * 2000, el = dieEl(i);
+        if (el) {
+          el.style.setProperty('--t', ms + 'ms');
+          el.classList.add('tossed');
+          const cb = el.querySelector('.cube');
+          cb.style.transition = `transform ${ms}ms cubic-bezier(.16,.75,.25,1)`;
+          cb.style.transform = faceTurn(value, spin(), spin());
+        }
+        setTimeout(() => {
+          rolling.landed[i] = true;
+          const e2 = dieEl(i);
+          if (e2 && value === 6) { e2.classList.add('six'); burst(middle(e2), 14); }
+          if (value === 6) ping();
+          if (rolling.landed.every(Boolean)) { rolling.done = true; setTimeout(draw, 450); }
+        }, ms + 40);
+      });
+    }));
   }
 
   function queuePanel() {
