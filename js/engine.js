@@ -16,17 +16,19 @@
   // Heroes ask for a renown level, 1 to 12 (`req`); older cards use `level`.
   const MAX_STAFF = 10;
   // Trials games (an alternate Hearth & Hero): tiles have no renown gate, but a hero needs your renown level to be at least their own. Quests, delves, battles and districts take only heroes with
-  // an icon for that kind of work, and the tile's level is how many sixes the heroes' dice must show.
+  // an icon for that kind of work, and the tile's level is how many hits (4-6) the heroes' dice must show.
   const APT_KEY = { hall: 'quest', sport: 'delve', grand: 'battle', land: 'district' };
   // `any` (the family) goes anywhere; `boost` gives extra dice on one kind of tile.
   const willing = (s, def, g) => !s.trials || !APT_KEY[def.cat] || g.any || ((g.apt && g.apt[APT_KEY[def.cat]]) || 0) > 0;
   const diceOf = (g, def) => (g.dice !== undefined ? g.dice : (g.req || g.level || 1)) + (def && g.boost && g.boost.cat === def.cat ? g.boost.n : 0);
-  // Chance that `n` dice show at least `k` sixes.
-  function oddsOf(n, k) {
+  // A die is a hit on 4-6. Chance that `n` dice show at least `k` hits (`p` is the chance for one die).
+  const HIT = 4, REROLL_COST = 3, isLow = d => d === 2 || d === 3;
+  function oddsOf(n, k, p = 0.5) {
     if (k <= 0) return 1;
+    if (k > n) return 0;
     let miss = 0, c = 1;
-    for (let i = 0; i < k && i <= n; i++) {
-      miss += c * Math.pow(1 / 6, i) * Math.pow(5 / 6, n - i);
+    for (let i = 0; i < k; i++) {
+      miss += c * Math.pow(p, i) * Math.pow(1 - p, n - i);
       c = c * (n - i) / (i + 1);
     }
     return Math.max(0, 1 - miss);
@@ -459,20 +461,8 @@
     return true;
   }
 
-  function host(s, tileUid, guestUids, { hires = [], picks = {} } = {}) {
-    const c = checkHost(s, tileUid, guestUids, picks);
-    if (!c.ok) return c;
-    const p = player(s);
-    let r = c.rewards, roll = null;
-    if (s.trials && c.need > 0) {
-      const dice = Array.from({ length: c.dice }, () => 1 + Math.floor(rand(s) * 6));
-      const sixes = dice.filter(d => d === 6).length;
-      roll = { dice, sixes, need: c.need, ok: sixes >= c.need };
-      // The tile gives nothing on a failed roll; the heroes still pay out.
-      if (!roll.ok) r = c.rewards = rewards(p, c.tile, c.guests, picks, true);
-    }
-    c.roll = roll;
-    c.assign.forEach(a => { a.staff.zone = 'used'; });
+  // Pay out a set of rewards: coin, renown, invitations, helpers, dismissals and any pick-one draws.
+  function applyRewards(s, p, r, hires = []) {
     p.money = Math.max(0, p.money + r.money - r.cost);
     addPips(p, r.rep + r.bonus - r.repLoss);
     const invited = s.ladder
@@ -482,18 +472,61 @@
     // Heroes who bring their own help (the crew tops out at MAX_STAFF).
     r.recruit.forEach(role => { if (p.staff.length < MAX_STAFF) p.staff.push({ uid: ++s.uid, role, zone: 'used' }); });
     p.dismissals += r.dismiss;
-    c.guests.forEach(g => { p.discard.push(p.hand.splice(p.hand.indexOf(g), 1)[0]); });
-    if (!roll || roll.ok) c.tile.flipped = !!c.tile.def.back;
     // Draw two common guests per pick and keep one.
     for (let i = 0; i < r.pick; i++) {
       const options = s.decks[starterDeck(s)].splice(0, 2);
       if (options.length === 2) s.queue.push({ type: 'pick', player: s.current, options });
       else p.hand.push(...options);
     }
+    return invited;
+  }
+
+  function host(s, tileUid, guestUids, { hires = [], picks = {} } = {}) {
+    const c = checkHost(s, tileUid, guestUids, picks);
+    if (!c.ok) return c;
+    const p = player(s);
+    let r = c.rewards, roll = null;
+    if (s.trials && c.need > 0) {
+      const dice = Array.from({ length: c.dice }, () => 1 + Math.floor(rand(s) * 6));
+      const hits = dice.filter(d => d >= HIT).length;
+      roll = { dice, hits, need: c.need, ok: hits >= c.need };
+      // The tile gives nothing on a failed roll; the heroes still pay out.
+      if (!roll.ok) r = c.rewards = rewards(p, c.tile, c.guests, picks, true);
+    }
+    c.roll = roll;
+    c.assign.forEach(a => { a.staff.zone = 'used'; });
+    const invited = applyRewards(s, p, r, hires);
+    c.guests.forEach(g => { p.discard.push(p.hand.splice(p.hand.indexOf(g), 1)[0]); });
+    if (!roll || roll.ok) c.tile.flipped = !!c.tile.def.back;
     s.phase = 'buy';
     log(s, 'host', { player: s.current, tile: c.tile.def.id, guests: c.guests.map(g => g.id), rewards: r, invited, roll });
-    s.lastRoll = roll ? Object.assign({ player: s.current, tile: c.tile.def.id }, roll) : null;
+    s.lastRoll = roll ? Object.assign({ player: s.current, tile: c.tile.def.id, ctx: { tileUid, picks, hires } }, roll) : null;
     return c;
+  }
+
+  // After a failed roll, spend 3 renown pips to throw the 2s and 3s again. One reroll per roll, and only if it could still succeed.
+  function canReroll(s) {
+    const r = s.lastRoll;
+    if (!s.trials || !r || r.rerolled || r.ok || s.over) return false;
+    const low = r.dice.filter(isLow).length;
+    return low > 0 && r.hits + low >= r.need && s.players[r.player].pips >= REROLL_COST;
+  }
+  function reroll(s) {
+    if (!canReroll(s)) return false;
+    const r = s.lastRoll, p = s.players[r.player], rolled = [];
+    r.dice = r.dice.map((d, i) => (isLow(d) ? (rolled.push(i), 1 + Math.floor(rand(s) * 6)) : d));
+    addPips(p, -REROLL_COST);
+    r.rerolled = rolled; r.hits = r.dice.filter(d => d >= HIT).length; r.ok = r.hits >= r.need;
+    if (r.ok) {
+      // The tile's own reward arrives now; the heroes were already paid.
+      const tile = p.tiles.find(t => t.uid === r.ctx.tileUid);
+      const f = rewards(p, tile, [], r.ctx.picks);
+      f.bonus = 0;
+      applyRewards(s, p, f, r.ctx.hires);
+      tile.flipped = !!tile.def.back;
+    }
+    log(s, 'reroll', { player: r.player, tile: r.tile, dice: r.dice.slice(), rolled, hits: r.hits, need: r.need, ok: r.ok });
+    return true;
   }
 
   function pass(s, choice) {
@@ -616,7 +649,7 @@
   const Engine = {
     createGame, checkHost, blockers, done, matchSlots, host, pass, buy, canBuy, price, special, useFavour, dismiss, resolve, endTurn,
     deckOf, nobleRarity, guestSets, score, level, face, player, season, themeVP, assignStaff, objective, hasPerk, hireable,
-    EVENTS, COURT_ROUNDS, LAST_ROUND, REP_VP, MAX_PIPS, MAX_LEVEL, pipsFor, canUse, MAX_STAFF, willing, diceOf, oddsOf, APT_KEY,
+    EVENTS, COURT_ROUNDS, LAST_ROUND, REP_VP, MAX_PIPS, MAX_LEVEL, pipsFor, canUse, MAX_STAFF, willing, diceOf, oddsOf, canReroll, reroll, HIT, REROLL_COST, APT_KEY,
   };
   if (typeof module !== 'undefined') module.exports = Engine;
   else root.Engine = Engine;

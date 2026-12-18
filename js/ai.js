@@ -75,7 +75,15 @@
       if (useful) return E.useFavour(s, useful.id);
       const best = bestHost(s);
       const tired = p.discard.length + p.staff.filter(w => w.zone !== 'ready').length;
-      if (best && best.v > Math.min(5, tired * 0.6)) return !!E.host(s, best.c.tile.uid, best.c.guests.map(g => g.uid), { hires: hires(s), picks: picks(s) }).ok;
+      if (best && best.v > Math.min(5, tired * 0.6)) {
+        const res = E.host(s, best.c.tile.uid, best.c.guests.map(g => g.uid), { hires: hires(s), picks: picks(s) });
+        // Spend renown on a reroll only when it is a good bet and the pips can be spared.
+        if (res.ok && E.canReroll(s)) {
+          const r = s.lastRoll, low = r.dice.filter(d => d === 2 || d === 3).length;
+          if (E.oddsOf(low, r.need - r.hits) >= 0.5 && p.pips >= E.REROLL_COST + 3) E.reroll(s);
+        }
+        return !!res.ok;
+      }
       return E.pass(s, p.money < 800 ? 'money' : 'market');
     }
     if (p.dismissals > 0) {

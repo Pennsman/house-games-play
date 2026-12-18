@@ -253,7 +253,7 @@
   // Trials edition (an alternate Hearth & Hero). Each hero has 0 to 4 icons for the kinds of tile that need a hero (quests, delves, battles, districts). A hero with
   // no icon for a kind will not go on those tiles. Quests ask for travel, time and commitment; delves for grit and greed
   // (and a quick eye); battles for bravery and combat experience (and discipline). Every tile's level is then the number of
-  // sixes the heroes' dice must show, and a hero rolls as many dice as their own renown (`req`; family cards set `dice`).
+  // hits (4-6) the heroes' dice must show, and a hero rolls as many dice as their own renown (`req`; family cards set `dice`).
   const APT = ['quest', 'delve', 'battle', 'district'];
   const AT_CAT = { hall: 'quest', sport: 'delve', grand: 'battle', land: 'district' };
   const hash = str => { let h = 2166136261; for (const c of str) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return () => { h = Math.imul(h ^ (h >>> 15), 2246822519); h ^= h >>> 13; return (h >>> 0) / 4294967296; }; };

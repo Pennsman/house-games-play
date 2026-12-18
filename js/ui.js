@@ -195,7 +195,7 @@
     }
     return `<div class="tile c-${d.cat} ${t.flipped ? 'flipped' : ''} ${cls}" data-tile="${t.uid}" ${action}>
       <div class="scene"><span class="glyph">${tic(d.cat)}</span>${art(sideArt(t), '', T, tileArt(d.id))}
-        <b class="lvl" title="${trials() && !d.perk && d.cat !== 'relic' ? `Heroes must roll ${d.level} six${d.level > 1 ? 'es' : ''}` : `${T.words.rep} level needed`}">${d.level}${trials() && !d.perk && d.cat !== 'relic' ? ic('die', 'tiny') : ''}</b>${flipBtn(t, d)}
+        <b class="lvl" title="${trials() && !d.perk && d.cat !== 'relic' ? `Heroes must roll ${d.level} hit${d.level > 1 ? 's' : ''} (4-6)` : `${T.words.rep} level needed`}">${d.level}${trials() && !d.perk && d.cat !== 'relic' ? ic('die', 'tiny') : ''}</b>${flipBtn(t, d)}
         <header><span class="emblem" title="${T.categories[d.cat][0]}">${tic(d.cat)}</span><span>${esc(tileName(d))}</span></header></div>
       ${flag ? `<div class="flag">${flag}</div>` : ''}
       <div class="info">${body}<footer><span class="seals">${vpSeal(vp)}${back === null ? '' : flipSeal(back)}</span>${priceTag === null ? '' : `<span class="price">${coin(priceTag)}</span>`}</footer></div></div>`;
@@ -306,9 +306,10 @@
       const list = e.guests.map(id => person(guestById(id), S.players[e.player].house)[0]);
       const r = e.rewards;
       const sum = effects({ money: r.money - r.cost, rep: r.rep + r.bonus - r.repLoss, draw: r.draw, invite: r.invite, noble: r.noble, dismiss: r.dismiss, hire: r.hire, recruits: r.recruit });
-      const rolled = e.roll ? ` Rolled ${e.roll.dice.length} dice: ${e.roll.sixes} six${e.roll.sixes === 1 ? '' : 'es'} (needed ${e.roll.need}), ${e.roll.ok ? 'success' : 'failed, no tile reward'}.` : '';
+      const rolled = e.roll ? ` Rolled ${e.roll.dice.length} dice: ${HITS(e.roll.hits)} (needed ${e.roll.need}), ${e.roll.ok ? 'success' : 'failed, no tile reward'}.` : '';
       return `<b>${who}</b> ${T.words.verb} ${esc(T.tiles[e.tile])}${list.length ? ` ${T.words.party} ${list.map(esc).join(', ')}` : ''}.${rolled} ${sum}`;
     }
+    if (e.type === 'reroll') return `<b>${who}</b> spent ${E.REROLL_COST} ${repIc()} to reroll: ${HITS(e.hits)} (needed ${e.need}), ${e.ok ? 'success, the tile pays out' : 'still short'}.`;
     if (e.type === 'pass') return `<b>${who}</b> took a ${T.words.pass.toLowerCase()} and ${e.choice === 'money' ? `collected ${coin(200)}` : `refreshed the ${T.words.market}`}.`;
     if (e.type === 'buy') return `<b>${who}</b> bought ${esc(T.tiles[e.tile])} for ${coin(e.cost)}.`;
     if (e.type === 'courtship') {
@@ -436,7 +437,7 @@
       const preview = effects({ money: r.money - r.cost, rep: r.rep + r.bonus - r.repLoss, draw: r.draw, invite: r.invite, noble: r.noble, dismiss: r.dismiss, pick: r.pick, hire: r.hire, recruits: r.recruit });
       note = `You will get: ${preview || 'the improved tile'}`;
       if (r.bonus) note += ` <span class="good">(includes +${r.bonus} bonus)</span>`;
-      if (c.need > 0) note += `<br><b>${ic('die')} Roll ${c.dice} dice, need ${c.need} six${c.need > 1 ? 'es' : ''}: ${Math.round(c.odds * 100)}% chance.</b> <small>Fail and the tile gives nothing; the ${T.words.guests} still pay out.</small>`;
+      if (c.need > 0) note += `<br><b>${ic('die')} Roll ${c.dice} dice, need ${HITS(c.need)} (4–6): ${Math.round(c.odds * 100)}% chance.</b> <small>Fail and the tile gives nothing; the ${T.words.guests} still pay out.</small>`;
       const chosen = c.assign.map(a => roleName(a.staff.role)).join(', ');
       if (chosen) note += `<br><small>${T.words.servants}: ${chosen}</small>`;
     } else {
@@ -461,7 +462,7 @@
     const picked = ui.guests.map(u => p.hand.find(g => g.uid === u)).filter(Boolean);
     const seated = E.matchSlots(t.def.guests, picked);
     const dice = picked.reduce((n, g) => n + E.diceOf(g, t.def), 0), need = E.EVENTS[S.round] === 'openHoliday' ? 0 : t.def.level;
-    const target = trials() ? `<span class="target" title="The heroes' dice must show this many sixes">${ic('die')} ${need ? `Roll ${need} six${need > 1 ? 'es' : ''}` : 'No roll needed'} · ${dice} ${dice === 1 ? 'die' : 'dice'} so far</span>`
+    const target = trials() ? `<span class="target" title="The heroes' dice must show this many hits (4-6)">${ic('die')} ${need ? `Roll ${HITS(need)}` : 'No roll needed'} · ${dice} ${dice === 1 ? 'die' : 'dice'} so far</span>`
       : (need ? `<span class="target">${repIc()} level ${need}</span>` : '');
     const ctx = `<div class="ctx"><span class="kind">${tic(t.def.cat)} <b>${T.categories[t.def.cat][0]}</b></span>
       ${t.def.guests.length ? `<span class="slotsum"><small>${seated.filter(Boolean).length}/${t.def.guests.length} ${T.words.guests}</small>${needs(t.def, { filled: seated })}</span>` : ''}${target}</div>`;
@@ -496,67 +497,214 @@
       `<li>${rarityTag(i + 1)} <span>${S.decks[`r${i + 1}`].length} left</span></li>`).join('')}</ul>`;
   }
 
-  // The dice were decided when the heroes were sent; the player taps them and watches them settle.
+  // ---------- the dice ----------
+  // The roll was decided when the heroes were sent. The player grabs the dice, flings them across the screen and watches them settle on the true faces.
   let rolling = { key: '' };
+  const HITS = (n, w = 'hit') => `${n} ${w}${n === 1 ? '' : 's'}`;
   function rollPanel() {
-    const r = S.lastRoll, p = S.players[r.player], key = String(S.log.length);
-    if (rolling.key !== key) rolling = { key, started: false, done: false, faces: r.dice.map(() => 0), landed: r.dice.map(() => false) };
+    const r = S.lastRoll, p = S.players[r.player], key = `${S.round}:${r.player}:${r.ctx ? r.ctx.tileUid : r.tile}`;
+    if (rolling.key !== key) rolling = { key, phase: 'ready', done: false, models: null };
+    const crown = ic('crown', 'tiny');
+    const phase = rolling.phase;
+    const status = phase === 'ready' ? '<b>Press and hold near the dice, then drag and let go to throw them.</b>'
+      : phase === 'held' ? '<b>Let go to throw!</b>'
+      : phase === 'flying' ? 'Rolling…'
+      : r.ok ? `${HITS(r.hits)} of ${r.need} needed. The tile pays out.` : `Only ${HITS(r.hits)} of ${r.need} needed. The tile gives nothing, but the ${T.words.guests} still pay out.`;
     const head = !rolling.done ? `${esc(p.name)} at ${esc(T.tiles[r.tile])}` : r.ok ? 'Success!' : 'The roll fails';
-    return `<div class="modal"><div class="rolled"><h2>${head}</h2>
-      <p>${rolling.done ? `${r.sixes} six${r.sixes === 1 ? '' : 'es'}, needed ${r.need}.` : `Needs ${r.need} six${r.need > 1 ? 'es' : ''}.`}</p>
-      <div class="dice ${rolling.started ? '' : 'ready'}" data-roll="1">${r.dice.map((d, i) => cube(i, d, rolling.landed[i])).join('')}</div>
-      <p>${rolling.done ? (r.ok ? 'The tile pays out.' : `The tile gives nothing, but the ${T.words.guests} still pay out.`) : rolling.started ? 'Rolling…' : '<b>Tap the dice to roll them.</b>'}</p>
-      <div class="row"><button class="primary" data-act="rollOk" ${rolling.done ? '' : 'disabled'}>Continue</button></div></div></div>`;
+    const again = rolling.done && E.canReroll(S);
+    return `<div class="modal rollmodal"><div class="rolled"><h2>${head}</h2>
+      <p class="need">Need ${HITS(r.need)} (${crown} on 4–6). ${r.rerolled ? 'Rerolled.' : ''}</p>
+      <p>${status}</p>
+      <div class="row">${again ? `<button data-act="reroll">Spend ${E.REROLL_COST} ${repIc()} to reroll the 2s and 3s</button>` : ''}
+      <button class="primary" data-act="rollOk" ${rolling.done ? '' : 'disabled'}>Continue</button></div></div></div>`;
   }
-  // A real cube: six pipped faces in 3D. A tilt of the whole cube shows the face that should point at the player.
-  const PIPS = { 1: [4], 2: [0, 8], 3: [0, 4, 8], 4: [0, 2, 6, 8], 5: [0, 2, 4, 6, 8], 6: [0, 2, 3, 5, 6, 8] };
+
+  // Faces: 1 a manacle and chain, 2 and 3 a grey cross, 4 to 6 a golden crown.
+  const FACE_ART = {
+    1: '<svg viewBox="0 0 48 48"><g fill="none" stroke="#7d1222" stroke-width="4.4" stroke-linecap="round"><circle cx="24" cy="17" r="9.5"/><ellipse cx="24" cy="33" rx="3.6" ry="6"/><ellipse cx="24" cy="42" rx="6.2" ry="3.2" stroke-width="3.2"/></g><rect x="19" y="2.5" width="10" height="7" rx="2" fill="#4d0b17"/></svg>',
+    x: '<svg viewBox="0 0 48 48"><path d="M13 13L35 35M35 13L13 35" stroke="#7b8190" stroke-width="7.5" stroke-linecap="round"/></svg>',
+    crown: '<svg viewBox="0 0 48 48"><path d="M7 33L4 13l12 9 8-14 8 14 12-9-3 20z" fill="url(#crownGold)" stroke="#8a5f0c" stroke-width="2" stroke-linejoin="round"/><rect x="7" y="35.500" width="34" height="6.500" rx="2" fill="url(#crownGold)" stroke="#8a5f0c" stroke-width="2"/><circle cx="24" cy="28" r="2.800" fill="#c0392b"/><circle cx="14" cy="29" r="1.900" fill="#2f86d8"/><circle cx="34" cy="29" r="1.900" fill="#2f86d8"/></svg>',
+  };
+  const faceArt = n => (n === 1 ? FACE_ART[1] : n < 4 ? FACE_ART.x : FACE_ART.crown);
   const FACE_TURN = { 1: [0, 0], 6: [0, 180], 2: [0, -90], 5: [0, 90], 3: [-90, 0], 4: [90, 0] };
-  const IDLE_TURN = 'rotateX(-24deg) rotateY(-32deg)';
-  const faceTurn = (v, a = 0, b = 0) => `rotateX(${FACE_TURN[v][0] + 360 * a}deg) rotateY(${FACE_TURN[v][1] + 360 * b}deg)`;
-  function cube(i, value, landed) {
-    const faces = [1, 2, 3, 4, 5, 6].map(n => `<s class="f f${n}">${Array.from({ length: 9 }, (_, k) => `<u${PIPS[n].includes(k) ? ' class="on"' : ''}></u>`).join('')}</s>`).join('');
-    return `<i class="die3 ${landed && value === 6 ? 'six' : ''}" data-i="${i}"><b class="cube" style="transform:${landed ? faceTurn(value) : IDLE_TURN}">${faces}</b></i>`;
+  const turn = (ax, ay) => `rotateX(${ax}deg) rotateY(${ay}deg)`;
+  const dieHtml = i => `<div class="dw" data-i="${i}"><i class="dsh"></i><i class="die3"><b class="cube">${[1, 2, 3, 4, 5, 6].map(n => `<s class="f f${n} k${n}">${faceArt(n)}</s>`).join('')}</b></i></div>`;
+
+  // Build (or reuse) the full-screen layer holding the dice.
+  function syncDice() {
+    const want = S && !S.over && S.lastRoll && !S.players[S.lastRoll.player].ai;
+    let layer = document.getElementById('dicelayer');
+    if (!want) { if (layer) layer.remove(); return; }
+    if (layer && layer.dataset.key === rolling.key) { layer.classList.toggle('grab', rolling.phase === 'ready' || rolling.phase === 'held'); return; }
+    if (layer) layer.remove();
+    const r = S.lastRoll, n = r.dice.length;
+    layer = document.createElement('div');
+    layer.id = 'dicelayer'; layer.dataset.key = rolling.key;
+    layer.innerHTML = `<svg width="0" height="0" style="position:absolute"><defs><linearGradient id="crownGold" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff0b0"/><stop offset=".55" stop-color="#f0b92a"/><stop offset="1" stop-color="#c58a0e"/></linearGradient></defs></svg>${r.dice.map((_, i) => dieHtml(i)).join('')}`;
+    document.body.appendChild(layer);
+    const size = Math.round((innerWidth < 520 ? 46 : 58) * (n > 14 ? 0.85 : 1));
+    layer.style.setProperty('--s', size + 'px');
+    const panel = document.querySelector('.rolled');
+    const area = { x0: 6, x1: innerWidth - 6, y0: Math.max(70, panel ? panel.getBoundingClientRect().bottom + 6 : 120), y1: innerHeight - 6 };
+    const R = size / 2, cols = Math.ceil(Math.sqrt(n * 1.2)), rows = Math.ceil(n / cols), gap = size * 1.18;
+    const cx = (area.x0 + area.x1) / 2, cy = (area.y0 + area.y1) / 2;
+    const models = r.dice.map((v, i) => ({
+      i, v, el: layer.querySelector(`.dw[data-i="${i}"]`), x: cx + ((i % cols) - (cols - 1) / 2) * gap, y: cy + (Math.floor(i / cols) - (rows - 1) / 2) * gap,
+      ax: -24 + (Math.random() - 0.5) * 30, ay: -32 + (Math.random() - 0.5) * 40, vx: 0, vy: 0, sc: 1,
+    }));
+    rolling.models = models; rolling.area = area; rolling.size = size; rolling.layer = layer;
+    if (rolling.phase !== 'ready') { // a redraw after the throw: show every die on its true face
+      models.forEach(m => { [m.ax, m.ay] = FACE_TURN[m.v]; m.landed = true; });
+    }
+    models.forEach(place);
+    layer.classList.toggle('grab', rolling.phase === 'ready' || rolling.phase === 'held');
+    if (rolling.phase !== 'ready') models.forEach(m => m.el.classList.toggle('hit', m.v >= E.HIT));
+    layer.addEventListener('pointerdown', grab);
   }
+  function place(m) {
+    const sz = rolling.size;
+    m.el.style.transform = `translate(${m.x - sz / 2}px, ${m.y - sz / 2}px)`;
+    m.el.firstElementChild.style.transform = `translate(${(m.sc - 1) * 16}px, ${(m.sc - 1) * 30}px) scale(${1 + (m.sc - 1) * 0.3})`;
+    m.el.querySelector('.die3').style.transform = `scale(${m.sc})`;
+    m.el.querySelector('.cube').style.transform = turn(m.ax, m.ay);
+  }
+
+  // Hold: the dice follow the finger. Release: they fly off in the direction it was moving.
+  function grab(ev) {
+    if (rolling.phase !== 'ready') return;
+    const ms = rolling.models, sz = rolling.size, pad = 70;
+    const box = { x0: Math.min(...ms.map(m => m.x)) - sz / 2 - pad, x1: Math.max(...ms.map(m => m.x)) + sz / 2 + pad, y0: Math.min(...ms.map(m => m.y)) - sz / 2 - pad, y1: Math.max(...ms.map(m => m.y)) + sz / 2 + pad };
+    if (ev.clientX < box.x0 || ev.clientX > box.x1 || ev.clientY < box.y0 || ev.clientY > box.y1) return;
+    ev.preventDefault();
+    rolling.phase = 'held';
+    const layer = rolling.layer, area = rolling.area, R = sz / 2;
+    try { layer.setPointerCapture(ev.pointerId); } catch (e) { /* no capture */ }
+    let last = { x: ev.clientX, y: ev.clientY };
+    const trail = [{ t: performance.now(), x: ev.clientX, y: ev.clientY }];
+    ms.forEach(m => { m.sc = 1.18; m.ox = m.x - ev.clientX; m.oy = m.y - ev.clientY; place(m); });
+    const text = document.querySelector('.rolled p:nth-of-type(2)'); if (text) text.innerHTML = '<b>Let go to throw!</b>';
+    const move = e => {
+      const dx = e.clientX - last.x, dy = e.clientY - last.y; last = { x: e.clientX, y: e.clientY };
+      trail.push({ t: performance.now(), x: e.clientX, y: e.clientY });
+      while (trail.length > 2 && trail[0].t < performance.now() - 120) trail.shift();
+      ms.forEach(m => {
+        m.x = Math.max(area.x0 + R, Math.min(area.x1 - R, e.clientX + m.ox));
+        m.y = Math.max(area.y0 + R, Math.min(area.y1 - R, e.clientY + m.oy));
+        m.ay += dx / R * 57 * (0.7 + Math.random() * 0.6); m.ax -= dy / R * 57 * (0.7 + Math.random() * 0.6);
+        place(m);
+      });
+    };
+    const up = () => {
+      layer.removeEventListener('pointermove', move); layer.removeEventListener('pointerup', up); layer.removeEventListener('pointercancel', up);
+      const a = trail[0], b = trail[trail.length - 1], dt = Math.max(0.03, (b.t - a.t) / 1000);
+      let vx = (b.x - a.x) / dt, vy = (b.y - a.y) / dt, sp = Math.hypot(vx, vy);
+      if (sp < 250) { const ang = Math.random() * Math.PI * 2; vx = Math.cos(ang); vy = Math.sin(ang); sp = 1; }   // a plain tap tosses them anywhere
+      const s = Math.max(900, Math.min(2800, sp < 250 ? 1000 + Math.random() * 800 : sp));
+      rolling.phase = 'flying'; layer.classList.remove('grab');
+      const base = Math.atan2(vy, vx);
+      launch(ms.map(m => ({ m, ang: base + (Math.random() - 0.5) * 0.5, sp: s * (0.8 + Math.random() * 0.4) })));
+      draw();
+    };
+    layer.addEventListener('pointermove', move); layer.addEventListener('pointerup', up); layer.addEventListener('pointercancel', up);
+  }
+
+  // Work out the whole flight in advance (friction, walls, dice knocking into each other), then play it back.
+  // Each die rolls along its path and is steered so that it ends on its true face.
+  function launch(throws) {
+    const ms = rolling.models, area = rolling.area, R = rolling.size / 2, K = 2.3, dt = 1 / 60, rr = R * 0.96;
+    throws.forEach(t => { t.m.vx = Math.cos(t.ang) * t.sp; t.m.vy = Math.sin(t.ang) * t.sp; t.m.landed = false; });
+    const moving = new Set(throws.map(t => t.m));
+    const track = new Map(ms.map(m => [m, [{ x: m.x, y: m.y, sp: 0 }]]));
+    const speed = m => Math.hypot(m.vx, m.vy);
+    for (let f = 0; f < 330; f++) {
+      let any = false;
+      ms.forEach(m => {
+        if (speed(m) < 14) { m.vx = m.vy = 0; return; }
+        any = true;
+        m.x += m.vx * dt; m.y += m.vy * dt;
+        const damp = Math.exp(-K * dt); m.vx *= damp; m.vy *= damp;
+        if (m.x < area.x0 + R) { m.x = area.x0 + R; m.vx = Math.abs(m.vx) * 0.62; }
+        if (m.x > area.x1 - R) { m.x = area.x1 - R; m.vx = -Math.abs(m.vx) * 0.62; }
+        if (m.y < area.y0 + R) { m.y = area.y0 + R; m.vy = Math.abs(m.vy) * 0.62; }
+        if (m.y > area.y1 - R) { m.y = area.y1 - R; m.vy = -Math.abs(m.vy) * 0.62; }
+      });
+      for (let a = 0; a < ms.length; a++) for (let b = a + 1; b < ms.length; b++) {
+        const p = ms[a], q = ms[b];
+        if (!speed(p) && !speed(q)) continue;
+        let dx = q.x - p.x, dy = q.y - p.y, d = Math.hypot(dx, dy);
+        if (d >= rr * 2) continue;
+        if (!d) { dx = 1; dy = 0; d = 1; }
+        const nx = dx / d, ny = dy / d, push = (rr * 2 - d) / 2;
+        p.x -= nx * push; p.y -= ny * push; q.x += nx * push; q.y += ny * push;
+        const vn = (p.vx - q.vx) * nx + (p.vy - q.vy) * ny;
+        if (vn > 0) { const j = vn * 0.8; p.vx -= j * nx; p.vy -= j * ny; q.vx += j * nx; q.vy += j * ny; moving.add(p); moving.add(q); }
+      }
+      ms.forEach(m => track.get(m).push({ x: m.x, y: m.y, sp: speed(m) }));
+      if (!any) break;
+    }
+    // Orientation along each path: roll by the distance travelled, plus a spread of the leftover turn so the last frame is exactly the true face.
+    const norm = a => ((((a + 180) % 360) + 360) % 360) - 180;
+    const plans = [...moving].map(m => {
+      const pts = track.get(m), start = { ax: m.ax, ay: m.ay };
+      const cum = [{ ax: 0, ay: 0, len: 0 }];
+      for (let k = 1; k < pts.length; k++) {
+        const dx = pts[k].x - pts[k - 1].x, dy = pts[k].y - pts[k - 1].y, c = cum[k - 1];
+        cum.push({ ax: c.ax - dy / R * 57.3, ay: c.ay + dx / R * 57.3, len: c.len + Math.hypot(dx, dy) });
+      }
+      const end = cum[cum.length - 1], tgt = FACE_TURN[m.v];
+      const resX = norm(tgt[0] - (start.ax + end.ax)), resY = norm(tgt[1] - (start.ay + end.ay));
+      let last = 0; pts.forEach((p, k) => { if (k && (p.x !== pts[k - 1].x || p.y !== pts[k - 1].y)) last = k; });
+      return { m, pts, cum, end, start, resX, resY, last, tgt };
+    });
+    const t0 = performance.now();
+    let pending = plans.length, order = 0;
+    const tick = now => {
+      const fi = (now - t0) / 1000 * 60;
+      plans.forEach(pl => {
+        if (pl.m.landed || !pl.m.el.isConnected) return;
+        const k = Math.min(pl.last, Math.floor(fi)), pt = pl.pts[k], c = pl.cum[k], prog = pl.end.len ? c.len / pl.end.len : 1;
+        pl.m.x = pt.x; pl.m.y = pt.y;
+        pl.m.ax = pl.start.ax + c.ax + pl.resX * prog; pl.m.ay = pl.start.ay + c.ay + pl.resY * prog;
+        pl.m.sc = 1 + 0.32 * Math.min(1, pt.sp / 1700);
+        if (fi >= pl.last) {
+          pl.m.landed = true; pl.m.sc = 1; pl.m.ax = pl.tgt[0]; pl.m.ay = pl.tgt[1];
+          const hit = pl.m.v >= E.HIT;
+          pl.m.el.classList.toggle('hit', hit);
+          if (hit) { burst(middle(pl.m.el), 12); ping(order++); }
+          pending--;
+        }
+        place(pl.m);
+      });
+      if (pending > 0 && document.getElementById('dicelayer')) requestAnimationFrame(tick);
+      else if (pending <= 0) { rolling.phase = 'landed'; rolling.done = true; setTimeout(draw, 450); }
+    };
+    requestAnimationFrame(tick);
+  }
+  // Spend the pips (the engine rerolls the 2s and 3s), then throw just those dice again.
+  function rerollDice() {
+    const before = S.lastRoll.dice.slice();
+    if (!E.reroll(S)) return;
+    const r = S.lastRoll, ms = rolling.models, area = rolling.area;
+    rolling.phase = 'flying'; rolling.done = false;
+    const redo = ms.filter((m, i) => before[i] === 2 || before[i] === 3);
+    redo.forEach(m => { m.v = r.dice[m.i]; m.el.classList.remove('hit'); });
+    const cx = (area.x0 + area.x1) / 2, cy = (area.y0 + area.y1) / 2;
+    launch(redo.map(m => ({ m, ang: Math.atan2(cy - m.y, cx - m.x) + (Math.random() - 0.5) * 2.4, sp: 1100 + Math.random() * 1200 })));
+    draw();
+  }
+
   let audio = null;
-  function ping() {
+  function ping(k = 0) {
     try {
       audio = audio || new (window.AudioContext || window.webkitAudioContext)();
-      const t = audio.currentTime;
+      const t = audio.currentTime, lift = Math.pow(1.0595, Math.min(k, 8) * 2);
       [880, 1318.5, 1760].forEach((f, i) => {
         const o = audio.createOscillator(), g = audio.createGain(), at = t + i * 0.07;
-        o.type = 'sine'; o.frequency.value = f;
-        g.gain.setValueAtTime(0.0001, at); g.gain.exponentialRampToValueAtTime(0.22, at + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, at + 0.55);
+        o.type = 'sine'; o.frequency.value = f * lift;
+        g.gain.setValueAtTime(0.0001, at); g.gain.exponentialRampToValueAtTime(0.2, at + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, at + 0.55);
         o.connect(g); g.connect(audio.destination); o.start(at); o.stop(at + 0.6);
       });
     } catch (e) { /* no sound */ }
-  }
-  function startRoll() {
-    const r = S && S.lastRoll;
-    if (!r || rolling.started) return;
-    rolling.started = true;
-    const dieEl = i => document.querySelector(`.die3[data-i="${i}"]`);
-    draw();
-    const spin = () => (2 + Math.floor(Math.random() * 3)) * (Math.random() < 0.5 ? -1 : 1);
-    // Wait a frame so the cubes exist at their idle tilt, then send each one tumbling to its true face.
-    requestAnimationFrame(() => requestAnimationFrame(() => {
-      r.dice.forEach((value, i) => {
-        const ms = 500 + Math.random() * 2000, el = dieEl(i);
-        if (el) {
-          el.style.setProperty('--t', ms + 'ms');
-          el.classList.add('tossed');
-          const cb = el.querySelector('.cube');
-          cb.style.transition = `transform ${ms}ms cubic-bezier(.16,.75,.25,1)`;
-          cb.style.transform = faceTurn(value, spin(), spin());
-        }
-        setTimeout(() => {
-          rolling.landed[i] = true;
-          const e2 = dieEl(i);
-          if (e2 && value === 6) { e2.classList.add('six'); burst(middle(e2), 14); }
-          if (value === 6) ping();
-          if (rolling.landed.every(Boolean)) { rolling.done = true; setTimeout(draw, 450); }
-        }, ms + 40);
-      });
-    }));
   }
 
   function queuePanel() {
@@ -665,6 +813,7 @@
       ${S.lastRoll && !S.players[S.lastRoll.player].ai ? rollPanel() : S.queue.length && !S.players[S.queue[0].player].ai ? queuePanel() : ''}`;
     const bar = app.querySelector('.hud');
     if (bar) document.documentElement.style.setProperty('--hudh', `${bar.offsetHeight}px`);
+    syncDice();
     schedule();
   }
 
@@ -818,6 +967,7 @@
   const acts = {
     pickTheme: id => { setup.theme = id; },
     rollOk: () => { S.lastRoll = null; },
+    reroll: () => rerollDice(),
     pickHouse: (id, el) => {
       const seat = +el.dataset.seat, other = setup.houses.indexOf(id);
       setup.houses[other] = setup.houses[seat];
@@ -908,7 +1058,6 @@
   }
 
   app.addEventListener('click', ev => {
-    if (ev.target.closest('[data-roll]')) return startRoll();
     const el = ev.target.closest('[data-act]');
     if (!el) return;
     if (el.dataset.act === 'zoom') return zoom(el.dataset.id, el.dataset.name, !!el.dataset.flip);

@@ -391,9 +391,6 @@ details .hand { padding-top:4px; }
 .corner span small, .lvl small { font-size:9px; margin-left:1px; }
 .rollneed { display:block; color:var(--gilt-hi); font-size:11px; margin-top:2px; }
 .rolled { text-align:center; }
-.dice { display:flex; flex-wrap:wrap; gap:8px; justify-content:center; margin:12px 0; }
-.die { width:40px; height:40px; display:grid; place-items:center; font:700 20px var(--font); font-style:normal; background:#f1ead8; color:#222; border-radius:8px; box-shadow:0 2px 6px #000a; animation:fade .4s; }
-.die.six { background:var(--gilt-hi); color:#1b1200; box-shadow:0 0 14px var(--gilt-hi); }
 
 .aptcol { position:absolute; left:7px; top:38px; display:flex; flex-direction:column; gap:3px; z-index:2; max-height:150px; flex-wrap:wrap; }
 .aptcol > span { width:22px; height:22px; border-radius:50%; display:grid; place-items:center; background:#0009; border:1px solid color-mix(in srgb,var(--gilt) 55%,transparent); color:var(--gilt-hi); font:700 14px var(--font); }
@@ -420,27 +417,7 @@ details .hand { padding-top:4px; }
 .flipbtn { opacity:.9; }
 .lightbox.flip figure { animation:flipin .6s cubic-bezier(.2,.8,.2,1); }
 @keyframes flipin { from { transform:perspective(1000px) rotateY(-100deg) scale(.7); opacity:0; } to { transform:perspective(1000px) rotateY(0) scale(1); opacity:1; } }
-.dice.ready { cursor:pointer; animation:nudge 1s ease-in-out infinite; }
 @keyframes nudge { 50% { transform:translateY(-4px); } }
-/* 3D dice: a cube of six faces, thrown with a hop and a couple of bounces while the cube spins to its result. */
-.dice { perspective:640px; gap:22px; margin:22px 0 26px; }
-.die3 { --s:54px; width:var(--s); height:var(--s); display:block; transform-style:preserve-3d; position:relative; }
-.die3::after { content:''; position:absolute; left:8%; right:8%; bottom:-12px; height:10px; border-radius:50%; background:#000a; filter:blur(4px); transform:translateZ(-30px); }
-.die3.tossed { animation:hop var(--t) ease-out; }
-.cube { position:absolute; inset:0; display:block; transform-style:preserve-3d; }
-.f { position:absolute; inset:0; display:grid; grid-template:repeat(3,1fr)/repeat(3,1fr); padding:7px; border-radius:9px; background:linear-gradient(145deg,#fbf5e4,#d9cfb4); box-shadow:inset 0 0 8px #0003; backface-visibility:hidden; }
-.f1 { transform:translateZ(27px); }
-.f6 { transform:rotateY(180deg) translateZ(27px); }
-.f2 { transform:rotateY(90deg) translateZ(27px); }
-.f5 { transform:rotateY(-90deg) translateZ(27px); }
-.f3 { transform:rotateX(90deg) translateZ(27px); }
-.f4 { transform:rotateX(-90deg) translateZ(27px); }
-.f u { place-self:center; width:9px; height:9px; border-radius:50%; }
-.f u.on { background:radial-gradient(circle at 35% 30%,#555,#111); }
-.f1 u.on { background:radial-gradient(circle at 35% 30%,#e24,#900); width:12px; height:12px; }
-.die3.six .f6 { background:linear-gradient(145deg,#ffe58a,var(--gilt-hi)); box-shadow:0 0 16px var(--gilt-hi); }
-.die3.six .f6 u.on { background:#1b1200; }
-@keyframes hop { 0% { transform:translateY(0); } 28% { transform:translateY(-70px) scale(1.12); } 52% { transform:translateY(0); } 66% { transform:translateY(-22px); } 80% { transform:translateY(0); } 90% { transform:translateY(-6px); } 100% { transform:translateY(0); } }
 .rolled button:disabled { opacity:.35; }
 
 /* The tile being staffed: kind, slots and target, beside the hero choice. */
@@ -448,3 +425,26 @@ details .hand { padding-top:4px; }
 .ctx .kind { display:inline-flex; align-items:center; gap:4px; color:var(--gilt-hi); }
 .ctx .slotsum { display:inline-flex; align-items:center; gap:6px; }
 .ctx .target { color:var(--gilt-hi); font-weight:600; }
+
+/* Dice: a full-screen layer; each die is a 3D cube with a face per number. */
+.rollmodal { place-items:start center; background:rgba(3,2,8,.5); backdrop-filter:none; padding-top:8px; }
+.rollmodal > div { padding:10px 16px; max-width:460px; }
+.rollmodal h2 { margin:0 0 2px; } .rollmodal p { margin:3px 0; } .rolled .row { display:flex; gap:8px; justify-content:center; flex-wrap:wrap; margin-top:6px; }
+#dicelayer { position:fixed; inset:0; z-index:30; pointer-events:none; touch-action:none; --s:58px; }
+#dicelayer.grab { pointer-events:auto; cursor:grab; }
+.dw { position:absolute; left:0; top:0; width:var(--s); height:var(--s); will-change:transform; }
+.dsh { position:absolute; left:10%; right:10%; bottom:-6%; height:20%; border-radius:50%; background:#000b; filter:blur(5px); }
+.die3 { position:absolute; inset:0; perspective:260px; }
+.cube { position:absolute; inset:0; display:block; transform-style:preserve-3d; }
+.f { position:absolute; inset:0; display:grid; place-items:center; padding:12%; border-radius:12%; background:linear-gradient(145deg,#f9f3e3,#d6ccb2); box-shadow:inset 0 0 10px #0004; backface-visibility:hidden; }
+.f svg { width:100%; height:100%; display:block; }
+.f1 { transform:translateZ(calc(var(--s)/2)); }
+.f6 { transform:rotateY(180deg) translateZ(calc(var(--s)/2)); }
+.f2 { transform:rotateY(90deg) translateZ(calc(var(--s)/2)); }
+.f5 { transform:rotateY(-90deg) translateZ(calc(var(--s)/2)); }
+.f3 { transform:rotateX(90deg) translateZ(calc(var(--s)/2)); }
+.f4 { transform:rotateX(-90deg) translateZ(calc(var(--s)/2)); }
+.f.k1 { background:linear-gradient(145deg,#f1dcd8,#c9a8a4); }
+.f.k2, .f.k3 { background:linear-gradient(145deg,#eceef1,#bcc1ca); }
+.f.k4, .f.k5, .f.k6 { background:linear-gradient(145deg,#fff6d8,#e6cf8a); }
+.dw.hit .f { box-shadow:inset 0 0 10px #0004, 0 0 22px #ffd45a; }
