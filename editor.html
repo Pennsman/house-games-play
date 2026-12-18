@@ -267,6 +267,10 @@ function card(base) {
       ${kind === 'guests' && it.tier !== 0 ? sel('tier', 'Kind', [[1, 'Common'], [2, 'Noble']], it.tier) : ''}
     </div>
     ${ladder ? `<fieldset><legend>${ico('#hall')}Can go to</legend>${locs}</fieldset>` : ''}
+    ${ladder || family ? `<fieldset><legend>${ico('@die')}Bonus dice</legend><div class="grid">
+      ${num('boost.n', 'Extra dice', (it.boost || {}).n || 0)}
+      ${sel('boost.cat', 'At tile type', [['', 'none'], ...D.categories.map(c => [c, (cats[c] || [c])[0]])], (it.boost || {}).cat || '')}</div>
+      <p class="hint">Shown on the card as +n[die] at [tile icon]. Dice are only rolled in the Trials edition.</p></fieldset>` : ''}
     <fieldset><legend>${ico('#aideA')}Companions</legend><div class="grid">
       <label><span class="lt">${ico('#aideA')}Needs a companion</span><select data-comp>${[['', 'None'], ...ROLE_OPTS().filter(r => HIREABLE.includes(r[0]))].map(([v, n]) => `<option value="${v}" ${v === comp ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
       ${sel('escort', 'Also needs', [['', 'nobody'], ...ROLE_OPTS().filter(r => HIREABLE.includes(r[0]))], it.escort || '')}</div></fieldset>
@@ -316,6 +320,7 @@ function readCard(el) {
 
     if (f.includes('.')) {
       const [a, b] = f.split('.');
+      if (a === 'boost') { v.boost = v.boost || {}; v.boost[b] = val; continue; }
       if (a === 'at') { v.at = v.at || {}; if (val === '' || val === 0) delete v.at[b]; else v.at[b] = val; }
       else if (v[a]) v[a][b] = val;
       continue;
@@ -345,6 +350,7 @@ function readCard(el) {
   }
   const th = base.cat !== undefined && themeTile(base.id);
   if (th) { const mm = merged(base); if (th.cat) v.cat = mm.baseCat; if (th.guests) v.guests = mm.baseGuests; }
+  if (v.boost && (!v.boost.cat || !v.boost.n)) delete v.boost;
   if (v.at && !v.at.cat) delete v.at;
   if (v.at && v.at.cat) { v.at.money = v.at.money || undefined; v.at.rep = v.at.rep || undefined; v.at = JSON.parse(JSON.stringify(v.at)); }
   if (v.back === null && base.back === null) v.back = null;

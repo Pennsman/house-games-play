@@ -439,7 +439,7 @@
     const out = { ok: true, tile, guests, assign: staff.assign, rewards: r };
     if (s.trials) {
       out.dice = guests.reduce((n, g) => n + diceOf(g, tile.def), 0);
-      out.need = open ? 0 : tile.def.level;
+      out.need = open || !tile.def.guests.length ? 0 : tile.def.level;   // no heroes sent, nothing to roll
       out.odds = oddsOf(out.dice, out.need);
     }
     return out;

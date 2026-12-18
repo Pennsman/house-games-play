@@ -128,7 +128,7 @@
       const { cat, ...rest } = o.at;
       bits.push(`<span class="at" title="Only when sent to a ${T.categories[cat][0]}">At ${tic(cat)}: ${effects(Object.assign({ rarity: o.rarity }, rest))}</span>`);
     }
-    if (o.boost && trials()) bits.push(`<span title="+${o.boost.n} dice at a ${T.categories[o.boost.cat][0]}">${tic(o.boost.cat)}: +${o.boost.n} ${ic('die')}</span>`);
+    if (o.boost && trials()) bits.push(`<span title="+${o.boost.n} dice at a ${T.categories[o.boost.cat][0]}">+${o.boost.n}${ic('die')} at ${tic(o.boost.cat)}</span>`);
     if (o.fair) bits.push(`${ic('tent')}Future ${T.events.fair[0]}s produce 300 coin and 2${repIc()}`);
     if (o.pick) bits.push(`${ic('cards')}draw 2${ladder() ? rarityGlyph(1, T.words.common) : ` ${T.words.common}`}, keep 1`);
     if (o.match) bits.push(`+${o.match}${repIc()} beside ${T.factions.B[1]} ${ladder() ? 'rare+' : T.words.noble}`);
@@ -461,7 +461,7 @@
     // The tile you are choosing for: its kind, the slots to fill, and the number to beat.
     const picked = ui.guests.map(u => p.hand.find(g => g.uid === u)).filter(Boolean);
     const seated = E.matchSlots(t.def.guests, picked);
-    const dice = picked.reduce((n, g) => n + E.diceOf(g, t.def), 0), need = E.EVENTS[S.round] === 'openHoliday' ? 0 : t.def.level;
+    const dice = picked.reduce((n, g) => n + E.diceOf(g, t.def), 0), need = E.EVENTS[S.round] === 'openHoliday' || !t.def.guests.length ? 0 : t.def.level;
     const target = trials() ? `<span class="target" title="The heroes' dice must show this many hits (4-6)">${ic('die')} ${need ? `Roll ${HITS(need)}` : 'No roll needed'} · ${dice} ${dice === 1 ? 'die' : 'dice'} so far</span>`
       : (need ? `<span class="target">${repIc()} level ${need}</span>` : '');
     const ctx = `<div class="ctx"><span class="kind">${tic(t.def.cat)} <b>${T.categories[t.def.cat][0]}</b></span>
@@ -506,8 +506,8 @@
     if (rolling.key !== key) rolling = { key, phase: 'ready', done: false, models: null };
     const crown = ic('crown', 'tiny');
     const phase = rolling.phase;
-    const status = phase === 'ready' ? '<b>Press and hold near the dice, then drag and let go to throw them.</b>'
-      : phase === 'held' ? '<b>Let go to throw!</b>'
+    const status = phase === 'ready' || phase === 'plopping' ? `<b>Press and hold near the dice, then flick and let go to throw them.</b>${rolling.hint ? '<br>That was too gentle: the dice dropped. Flick harder.' : ''}`
+      : phase === 'held' ? '<b>Flick and let go to throw!</b>'
       : phase === 'flying' ? 'Rolling…'
       : r.ok ? `${HITS(r.hits)} of ${r.need} needed. The tile pays out.` : `Only ${HITS(r.hits)} of ${r.need} needed. The tile gives nothing, but the ${T.words.guests} still pay out.`;
     const head = !rolling.done ? `${esc(p.name)} at ${esc(T.tiles[r.tile])}` : r.ok ? 'Success!' : 'The roll fails';
@@ -528,11 +528,11 @@
   const faceArt = n => (n === 1 ? FACE_ART[1] : n < 4 ? FACE_ART.x : FACE_ART.crown);
   const FACE_TURN = { 1: [0, 0], 6: [0, 180], 2: [0, -90], 5: [0, 90], 3: [-90, 0], 4: [90, 0] };
   const turn = (ax, ay) => `rotateX(${ax}deg) rotateY(${ay}deg)`;
-  const dieHtml = i => `<div class="dw" data-i="${i}"><i class="dsh"></i><i class="die3"><b class="cube">${[1, 2, 3, 4, 5, 6].map(n => `<s class="f f${n} k${n}">${faceArt(n)}</s>`).join('')}</b></i></div>`;
+  const dieHtml = i => `<div class="dw" data-i="${i}"><i class="dsh"></i><svg class="bind" viewBox="-50 -50 100 100"><circle class="ring" r="27"/><circle class="ring r2" r="39"/>${[[1,1],[-1,1],[1,-1],[-1,-1]].map(([x,y]) => `<line class="ln" pathLength="1" x1="${x*17}" y1="${y*17}" x2="${x*45}" y2="${y*45}"/>`).join('')}${[[1,0],[-1,0],[0,1],[0,-1]].map(([x,y]) => `<line class="ln" pathLength="1" x1="${x*17}" y1="${y*17}" x2="${x*47}" y2="${y*47}"/>`).join('')}</svg><i class="die3"><b class="cube">${[1, 2, 3, 4, 5, 6].map(n => `<s class="f f${n} k${n}">${faceArt(n)}</s>`).join('')}</b></i></div>`;
 
   // Build (or reuse) the full-screen layer holding the dice.
   function syncDice() {
-    const want = S && !S.over && S.lastRoll && !S.players[S.lastRoll.player].ai;
+    const want = S && !S.over && S.lastRoll && S.lastRoll.dice.length && !S.players[S.lastRoll.player].ai;
     let layer = document.getElementById('dicelayer');
     if (!want) { if (layer) layer.remove(); return; }
     if (layer && layer.dataset.key === rolling.key) { layer.classList.toggle('grab', rolling.phase === 'ready' || rolling.phase === 'held'); return; }
@@ -549,80 +549,129 @@
     const R = size / 2, cols = Math.ceil(Math.sqrt(n * 1.2)), rows = Math.ceil(n / cols), gap = size * 1.18;
     const cx = (area.x0 + area.x1) / 2, cy = (area.y0 + area.y1) / 2;
     const models = r.dice.map((v, i) => ({
-      i, v, el: layer.querySelector(`.dw[data-i="${i}"]`), x: cx + ((i % cols) - (cols - 1) / 2) * gap, y: cy + (Math.floor(i / cols) - (rows - 1) / 2) * gap,
-      ax: -24 + (Math.random() - 0.5) * 30, ay: -32 + (Math.random() - 0.5) * 40, vx: 0, vy: 0, sc: 1,
+      i, v, el: layer.querySelector(`.dw[data-i="${i}"]`), z: 0, x: cx + ((i % cols) - (cols - 1) / 2) * gap, y: cy + (Math.floor(i / cols) - (rows - 1) / 2) * gap,
+      ax: -24 + (Math.random() - 0.5) * 30, ay: -32 + (Math.random() - 0.5) * 40, vx: 0, vy: 0,
     }));
+    models.forEach(m => { m.die = m.el.querySelector('.die3'); m.sh = m.el.querySelector('.dsh'); m.cube = m.el.querySelector('.cube'); });
     rolling.models = models; rolling.area = area; rolling.size = size; rolling.layer = layer;
     if (rolling.phase !== 'ready') { // a redraw after the throw: show every die on its true face
       models.forEach(m => { [m.ax, m.ay] = FACE_TURN[m.v]; m.landed = true; });
     }
     models.forEach(place);
     layer.classList.toggle('grab', rolling.phase === 'ready' || rolling.phase === 'held');
-    if (rolling.phase !== 'ready') models.forEach(m => m.el.classList.toggle('hit', m.v >= E.HIT));
+    if (rolling.phase !== 'ready') models.forEach(m => { m.el.classList.toggle('hit', m.v >= E.HIT); m.el.classList.toggle('bound', m.v === 1); });
     layer.addEventListener('pointerdown', grab);
   }
   function place(m) {
-    const sz = rolling.size;
+    const sz = rolling.size, z = m.z || 0;
     m.el.style.transform = `translate(${m.x - sz / 2}px, ${m.y - sz / 2}px)`;
-    m.el.firstElementChild.style.transform = `translate(${(m.sc - 1) * 16}px, ${(m.sc - 1) * 30}px) scale(${1 + (m.sc - 1) * 0.3})`;
-    m.el.querySelector('.die3').style.transform = `scale(${m.sc})`;
-    m.el.querySelector('.cube').style.transform = turn(m.ax, m.ay);
+    m.die.style.transform = `translateY(${-z * 0.6}px) scale(${1 + z / 170})`;
+    m.sh.style.transform = `scale(${Math.max(0.45, 1 - z / 260)})`;
+    m.sh.style.opacity = Math.max(0.15, 0.75 - z / 190);
+    m.cube.style.transform = turn(m.ax, m.ay);
   }
 
-  // Hold: the dice follow the finger. Release: they fly off in the direction it was moving.
+  // Hold: the dice float in the air, hanging a little behind the finger and swaying. Let go with a flick and they fly; with no flick they drop back down.
+  const GRAVITY = 2600, FLICK = 450;
   function grab(ev) {
     if (rolling.phase !== 'ready') return;
-    const ms = rolling.models, sz = rolling.size, pad = 70;
-    const box = { x0: Math.min(...ms.map(m => m.x)) - sz / 2 - pad, x1: Math.max(...ms.map(m => m.x)) + sz / 2 + pad, y0: Math.min(...ms.map(m => m.y)) - sz / 2 - pad, y1: Math.max(...ms.map(m => m.y)) + sz / 2 + pad };
+    const ms = rolling.models, sz = rolling.size, pad = 70, R = sz / 2;
+    const box = { x0: Math.min(...ms.map(m => m.x)) - R - pad, x1: Math.max(...ms.map(m => m.x)) + R + pad, y0: Math.min(...ms.map(m => m.y)) - R - pad, y1: Math.max(...ms.map(m => m.y)) + R + pad };
     if (ev.clientX < box.x0 || ev.clientX > box.x1 || ev.clientY < box.y0 || ev.clientY > box.y1) return;
     ev.preventDefault();
     rolling.phase = 'held';
-    const layer = rolling.layer, area = rolling.area, R = sz / 2;
+    const layer = rolling.layer, area = rolling.area;
     try { layer.setPointerCapture(ev.pointerId); } catch (e) { /* no capture */ }
-    let last = { x: ev.clientX, y: ev.clientY };
+    const pointer = { x: ev.clientX, y: ev.clientY };
     const trail = [{ t: performance.now(), x: ev.clientX, y: ev.clientY }];
-    ms.forEach(m => { m.sc = 1.18; m.ox = m.x - ev.clientX; m.oy = m.y - ev.clientY; place(m); });
-    const text = document.querySelector('.rolled p:nth-of-type(2)'); if (text) text.innerHTML = '<b>Let go to throw!</b>';
-    const move = e => {
-      const dx = e.clientX - last.x, dy = e.clientY - last.y; last = { x: e.clientX, y: e.clientY };
-      trail.push({ t: performance.now(), x: e.clientX, y: e.clientY });
-      while (trail.length > 2 && trail[0].t < performance.now() - 120) trail.shift();
+    ms.forEach(m => { m.ox = m.x - ev.clientX; m.oy = m.y - ev.clientY; m.k = 6 + Math.random() * 6; m.bob = Math.random() * 6.28; m.spin = [(Math.random() - 0.5) * 120, (Math.random() - 0.5) * 120]; });
+    const text = document.querySelector('.rolled p:nth-of-type(2)'); if (text) text.innerHTML = '<b>Flick and let go to throw!</b>';
+    let prev = performance.now();
+    const loop = now => {
+      if (rolling.phase !== 'held') return;
+      const dt = Math.min(0.05, (now - prev) / 1000); prev = now;
       ms.forEach(m => {
-        m.x = Math.max(area.x0 + R, Math.min(area.x1 - R, e.clientX + m.ox));
-        m.y = Math.max(area.y0 + R, Math.min(area.y1 - R, e.clientY + m.oy));
-        m.ay += dx / R * 57 * (0.7 + Math.random() * 0.6); m.ax -= dy / R * 57 * (0.7 + Math.random() * 0.6);
+        const tx = Math.max(area.x0 + R, Math.min(area.x1 - R, pointer.x + m.ox)), ty = Math.max(area.y0 + R, Math.min(area.y1 - R, pointer.y + m.oy));
+        const px = m.x, py = m.y, f = Math.min(1, dt * m.k);
+        m.x += (tx - m.x) * f; m.y += (ty - m.y) * f;
+        m.z += (54 + Math.sin(now / 260 + m.bob) * 8 - m.z) * Math.min(1, dt * 9);
+        m.ay += m.spin[1] * dt + (m.x - px) / R * 55; m.ax += m.spin[0] * dt - (m.y - py) / R * 55;
         place(m);
       });
+      requestAnimationFrame(loop);
+    };
+    requestAnimationFrame(loop);
+    const move = e => {
+      pointer.x = e.clientX; pointer.y = e.clientY;
+      trail.push({ t: performance.now(), x: e.clientX, y: e.clientY });
+      while (trail.length > 2 && trail[0].t < performance.now() - 120) trail.shift();
     };
     const up = () => {
       layer.removeEventListener('pointermove', move); layer.removeEventListener('pointerup', up); layer.removeEventListener('pointercancel', up);
       const a = trail[0], b = trail[trail.length - 1], dt = Math.max(0.03, (b.t - a.t) / 1000);
-      let vx = (b.x - a.x) / dt, vy = (b.y - a.y) / dt, sp = Math.hypot(vx, vy);
-      if (sp < 250) { const ang = Math.random() * Math.PI * 2; vx = Math.cos(ang); vy = Math.sin(ang); sp = 1; }   // a plain tap tosses them anywhere
-      const s = Math.max(900, Math.min(2800, sp < 250 ? 1000 + Math.random() * 800 : sp));
-      rolling.phase = 'flying'; layer.classList.remove('grab');
-      const base = Math.atan2(vy, vx);
+      const vx = (b.x - a.x) / dt, vy = (b.y - a.y) / dt, sp = Math.hypot(vx, vy);
+      layer.classList.remove('grab');
+      if (sp < FLICK) return plop();
+      rolling.phase = 'flying';
+      const base = Math.atan2(vy, vx), s = Math.min(2800, Math.max(700, sp));
       launch(ms.map(m => ({ m, ang: base + (Math.random() - 0.5) * 0.5, sp: s * (0.8 + Math.random() * 0.4) })));
       draw();
     };
     layer.addEventListener('pointermove', move); layer.addEventListener('pointerup', up); layer.addEventListener('pointercancel', up);
   }
 
-  // Work out the whole flight in advance (friction, walls, dice knocking into each other), then play it back.
-  // Each die rolls along its path and is steered so that it ends on its true face.
+  // No real throw: the dice just drop back onto the table where they were let go.
+  function plop() {
+    const ms = rolling.models;
+    rolling.phase = 'plopping';
+    ms.forEach(m => { m.vz = 0; m.landedAt = false; });
+    let prev = performance.now();
+    const fall = now => {
+      const dt = Math.min(0.04, (now - prev) / 1000); prev = now;
+      let left = 0;
+      ms.forEach(m => {
+        if (m.landedAt) return;
+        m.vz -= GRAVITY * dt; m.z += m.vz * dt;
+        if (m.z <= 0) { m.z = 0; const hit = -m.vz; if (hit > 160) m.vz = hit * 0.3; else { m.vz = 0; m.landedAt = true; } }
+        if (!m.landedAt) left++;
+        place(m);
+      });
+      if (left && document.getElementById('dicelayer')) requestAnimationFrame(fall);
+      else { rolling.phase = 'ready'; rolling.hint = true; rolling.layer.classList.add('grab'); draw(); }
+    };
+    requestAnimationFrame(fall);
+  }
+
+  // Work out the whole flight in advance, then play it back: each die is thrown into the air, bounces 0 to 2 times (losing speed and veering a little each time),
+  // then slides and rolls to a stop, knocking into walls and other dice. It rolls along its path and is steered so the last frame is exactly its true face.
   function launch(throws) {
     const ms = rolling.models, area = rolling.area, R = rolling.size / 2, K = 2.3, dt = 1 / 60, rr = R * 0.96;
-    throws.forEach(t => { t.m.vx = Math.cos(t.ang) * t.sp; t.m.vy = Math.sin(t.ang) * t.sp; t.m.landed = false; });
+    throws.forEach(({ m, ang, sp }) => {
+      m.vx = Math.cos(ang) * sp; m.vy = Math.sin(ang) * sp; m.vz = 170 + sp * 0.11; m.n = Math.floor(Math.random() * 3); m.landed = false;
+      m.z = Math.max(m.z || 0, 30);
+    });
     const moving = new Set(throws.map(t => t.m));
-    const track = new Map(ms.map(m => [m, [{ x: m.x, y: m.y, sp: 0 }]]));
+    const track = new Map(ms.map(m => [m, [{ x: m.x, y: m.y, z: m.z || 0 }]]));
     const speed = m => Math.hypot(m.vx, m.vy);
-    for (let f = 0; f < 330; f++) {
+    for (let f = 0; f < 360; f++) {
       let any = false;
       ms.forEach(m => {
-        if (speed(m) < 14) { m.vx = m.vy = 0; return; }
+        const air = m.z > 0 || m.vz !== 0;
+        if (!air && speed(m) < 14) { m.vx = m.vy = 0; return; }
         any = true;
         m.x += m.vx * dt; m.y += m.vy * dt;
-        const damp = Math.exp(-K * dt); m.vx *= damp; m.vy *= damp;
+        if (air) {
+          m.vz -= GRAVITY * dt; m.z += m.vz * dt;
+          const drag = Math.exp(-0.35 * dt); m.vx *= drag; m.vy *= drag;
+          if (m.z <= 0) {
+            const hit = -m.vz; m.z = 0;
+            if (m.n > 0 && hit > 150) {
+              m.n--; m.vz = hit * (0.42 + Math.random() * 0.2);
+              const keep = 0.6 + Math.random() * 0.45, turnBy = (Math.random() - 0.5) * 0.8, c = Math.cos(turnBy), s = Math.sin(turnBy);
+              [m.vx, m.vy] = [(m.vx * c - m.vy * s) * keep, (m.vx * s + m.vy * c) * keep];
+            } else { m.vz = 0; m.vx *= 0.8; m.vy *= 0.8; }
+          }
+        } else { const damp = Math.exp(-K * dt); m.vx *= damp; m.vy *= damp; }
         if (m.x < area.x0 + R) { m.x = area.x0 + R; m.vx = Math.abs(m.vx) * 0.62; }
         if (m.x > area.x1 - R) { m.x = area.x1 - R; m.vx = -Math.abs(m.vx) * 0.62; }
         if (m.y < area.y0 + R) { m.y = area.y0 + R; m.vy = Math.abs(m.vy) * 0.62; }
@@ -630,7 +679,7 @@
       });
       for (let a = 0; a < ms.length; a++) for (let b = a + 1; b < ms.length; b++) {
         const p = ms[a], q = ms[b];
-        if (!speed(p) && !speed(q)) continue;
+        if ((!speed(p) && !speed(q)) || p.z > 26 || q.z > 26) continue;
         let dx = q.x - p.x, dy = q.y - p.y, d = Math.hypot(dx, dy);
         if (d >= rr * 2) continue;
         if (!d) { dx = 1; dy = 0; d = 1; }
@@ -639,10 +688,10 @@
         const vn = (p.vx - q.vx) * nx + (p.vy - q.vy) * ny;
         if (vn > 0) { const j = vn * 0.8; p.vx -= j * nx; p.vy -= j * ny; q.vx += j * nx; q.vy += j * ny; moving.add(p); moving.add(q); }
       }
-      ms.forEach(m => track.get(m).push({ x: m.x, y: m.y, sp: speed(m) }));
+      ms.forEach(m => track.get(m).push({ x: m.x, y: m.y, z: m.z }));
       if (!any) break;
     }
-    // Orientation along each path: roll by the distance travelled, plus a spread of the leftover turn so the last frame is exactly the true face.
+    ms.forEach(m => { m.z = 0; m.vz = 0; m.vx = m.vy = 0; });
     const norm = a => ((((a + 180) % 360) + 360) % 360) - 180;
     const plans = [...moving].map(m => {
       const pts = track.get(m), start = { ax: m.ax, ay: m.ay };
@@ -653,7 +702,7 @@
       }
       const end = cum[cum.length - 1], tgt = FACE_TURN[m.v];
       const resX = norm(tgt[0] - (start.ax + end.ax)), resY = norm(tgt[1] - (start.ay + end.ay));
-      let last = 0; pts.forEach((p, k) => { if (k && (p.x !== pts[k - 1].x || p.y !== pts[k - 1].y)) last = k; });
+      let last = 0; pts.forEach((p, k) => { if (k && (p.x !== pts[k - 1].x || p.y !== pts[k - 1].y || p.z !== pts[k - 1].z)) last = k; });
       return { m, pts, cum, end, start, resX, resY, last, tgt };
     });
     const t0 = performance.now();
@@ -663,14 +712,15 @@
       plans.forEach(pl => {
         if (pl.m.landed || !pl.m.el.isConnected) return;
         const k = Math.min(pl.last, Math.floor(fi)), pt = pl.pts[k], c = pl.cum[k], prog = pl.end.len ? c.len / pl.end.len : 1;
-        pl.m.x = pt.x; pl.m.y = pt.y;
+        pl.m.x = pt.x; pl.m.y = pt.y; pl.m.z = pt.z;
         pl.m.ax = pl.start.ax + c.ax + pl.resX * prog; pl.m.ay = pl.start.ay + c.ay + pl.resY * prog;
-        pl.m.sc = 1 + 0.32 * Math.min(1, pt.sp / 1700);
         if (fi >= pl.last) {
-          pl.m.landed = true; pl.m.sc = 1; pl.m.ax = pl.tgt[0]; pl.m.ay = pl.tgt[1];
+          pl.m.landed = true; pl.m.z = 0; pl.m.ax = pl.tgt[0]; pl.m.ay = pl.tgt[1];
           const hit = pl.m.v >= E.HIT;
           pl.m.el.classList.toggle('hit', hit);
+          pl.m.el.classList.toggle('bound', pl.m.v === 1);
           if (hit) { burst(middle(pl.m.el), 12); ping(order++); }
+          if (pl.m.v === 1) thud();
           pending--;
         }
         place(pl.m);
@@ -680,7 +730,7 @@
     };
     requestAnimationFrame(tick);
   }
-  // Spend the pips (the engine rerolls the 2s and 3s), then throw just those dice again.
+  // Spend the pips (the engine rerolls the 2s and 3s), then throw just those dice again. Bound 1s stay where they are.
   function rerollDice() {
     const before = S.lastRoll.dice.slice();
     if (!E.reroll(S)) return;
@@ -694,6 +744,15 @@
   }
 
   let audio = null;
+  function thud() {
+    try {
+      audio = audio || new (window.AudioContext || window.webkitAudioContext)();
+      const t = audio.currentTime, o = audio.createOscillator(), g = audio.createGain();
+      o.type = 'triangle'; o.frequency.setValueAtTime(150, t); o.frequency.exponentialRampToValueAtTime(55, t + 0.3);
+      g.gain.setValueAtTime(0.3, t); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.35);
+      o.connect(g); g.connect(audio.destination); o.start(t); o.stop(t + 0.4);
+    } catch (e) { /* no sound */ }
+  }
   function ping(k = 0) {
     try {
       audio = audio || new (window.AudioContext || window.webkitAudioContext)();
@@ -810,7 +869,7 @@
         <h3>${T.words.favour} cards</h3>${favourList(p, mine)}
         <h3>Chronicle</h3><ul class="log">${logHtml}</ul>
       </aside></div>
-      ${S.lastRoll && !S.players[S.lastRoll.player].ai ? rollPanel() : S.queue.length && !S.players[S.queue[0].player].ai ? queuePanel() : ''}`;
+      ${S.lastRoll && S.lastRoll.dice.length && !S.players[S.lastRoll.player].ai ? rollPanel() : S.queue.length && !S.players[S.queue[0].player].ai ? queuePanel() : ''}`;
     const bar = app.querySelector('.hud');
     if (bar) document.documentElement.style.setProperty('--hudh', `${bar.offsetHeight}px`);
     syncDice();
