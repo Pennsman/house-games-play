@@ -108,7 +108,7 @@
   const RUNGS = [
     // Common
     [row('c0', { money: 100, vp: 1 }), row('c1', { rep: 1, vp: 1 }), row('c2', { same: 1, vp: 1 }), row('c3', { rep: 2 }),
-      row('c5', { rep: 1, same: 1 }), row('c6', { up: 1, vp: 1 }), row('c12', { money: 200, vp: 1 }), row('c14', { rep: 2, money: -100 }),
+      row('c5', { rep: 1, same: 1 }), row('c6', { up: 1, vp: 1 }), row('c12', { money: 300, vp: 1, aide: 'runner' }, { money: 200, vp: 1 }), row('c14', { money: 100, service: false }, { rep: 2, money: -100 }),
       row('h1', { up: 1, money: 100 }), row('h2', { leap: 1, money: -300 }, { leap: 1, escort: 'steward' })],
     // Uncommon
     [row('c4', { money: 300, vp: 2 }), row('c7', { up: 1, money: 100, vp: 1 }), row('c8', { money: 500, rep: -1, vp: -1 }),
@@ -147,7 +147,7 @@
   const NEW_HEROES = {
     A: [
       [['xA1', { money: 100, vp: 1 }], ['xA2', { serves: 'steward', vp: 1 }], ['xA3', { rep: 1, vp: 1 }],
-        ['xA4', { serves: 'runner', money: 100 }], ['xA5', { at: { cat: 'land', money: 200 }, vp: 1 }],
+        ['xA4', { serves: 'runner', money: 100 }], ['xA5', { at: { cat: 'land', money: 200 }, vp: 1, service: false }],
         ['xA6', { money: 100, at: { cat: 'sport', money: 100 } }], ['xA7', { serves: 'aideA', vp: 1 }],
         ['xA8', { rep: 1, at: { cat: 'hall', rep: 1 } }], ['xA9', { recruit: 'runner' }], ['xA10', { same: 1 }]],
       [['xA11', { money: 300, vp: 1 }], ['xA12', { serves: 'steward', vp: 2 }], ['xA13', { recruit: 'runner', rep: 1 }],
@@ -250,20 +250,24 @@
   const FAVOUR_CARDS = [];
   for (let i = 0; i < 3; i++) FAVOURS.forEach(([kind, vp, text]) => FAVOUR_CARDS.push({ id: `${kind}${i}`, kind, vp, text }));
 
-  // Trials edition (an alternate Hearth & Hero). Each hero has 0 to 3 icons for the three outside kinds of tile. A hero with
+  // Trials edition (an alternate Hearth & Hero). Each hero has 0 to 4 icons for the kinds of tile that need a hero (quests, delves, battles, districts). A hero with
   // no icon for a kind will not go on those tiles. Quests ask for travel, time and commitment; delves for grit and greed
   // (and a quick eye); battles for bravery and combat experience (and discipline). Every tile's level is then the number of
   // sixes the heroes' dice must show, and a hero rolls as many dice as their own renown (`req`; family cards set `dice`).
-  const APT = ['quest', 'delve', 'battle'];
-  const AT_CAT = { hall: 'quest', sport: 'delve', grand: 'battle' };
+  const APT = ['quest', 'delve', 'battle', 'district'];
+  const AT_CAT = { hall: 'quest', sport: 'delve', grand: 'battle', land: 'district' };
   const hash = str => { let h = 2166136261; for (const c of str) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return () => { h = Math.imul(h ^ (h >>> 15), 2246822519); h ^= h >>> 13; return (h >>> 0) / 4294967296; }; };
   // The family goes on any kind of tile (`any`), rolling one die, plus 3 more on the kind each is good at.
   const FAMILY_BOOST = { famHead: 'grand', famSpouse: 'land', famHeir: 'sport', famChild: 'hall' };
   const STARTER_APT = { cA0: { battle: 2 }, cA1: { delve: 1, battle: 1 }, cA2: { quest: 1 }, cA3: { battle: 1, delve: 1 },
     cB0: { quest: 2 }, cB1: { quest: 1, delve: 1 }, cB2: { battle: 1 }, cB3: { quest: 1, delve: 2 } };
-  const WEIGHT = { A: { quest: 0.4, delve: 0.65, battle: 0.9 }, B: { quest: 0.85, delve: 0.55, battle: 0.35 } };
+  STARTER_APT.cA2 = { delve: 1 };   // the Dwarf Delver only delves
+  // Hand-set icons for particular heroes (the dice rolls below would otherwise pick them).
+  const APT_FIX = { cA12: { quest: 1, district: 1 }, cA14: { quest: 1, battle: 1 }, xA5: { delve: 1, district: 1 } };
+  const WEIGHT = { A: { quest: 0.4, delve: 0.65, battle: 0.9, district: 0.5 }, B: { quest: 0.85, delve: 0.55, battle: 0.35, district: 0.6 } };
   const aptitudes = g => {
     if (STARTER_APT[g.id]) return STARTER_APT[g.id];
+    if (APT_FIX[g.id]) return APT_FIX[g.id];
     const rnd = hash(g.id), r = g.rarity || 1, out = {};
     APT.forEach(k => {
       let n = 0;
@@ -278,7 +282,7 @@
   const clean = o => Object.fromEntries(Object.entries(o).filter(([, n]) => n > 0));
   LADDER.forEach(g => { g.apt = clean(aptitudes(g)); });
   FAMILY.forEach(g => { g.any = true; g.dice = 1; g.boost = { cat: FAMILY_BOOST[g.id], n: 3 }; });
-  PATRONS.forEach(g => { g.apt = { quest: 2, delve: 2, battle: 2 }; g.dice = 4; });
+  PATRONS.forEach(g => { g.apt = { quest: 2, delve: 2, battle: 2, district: 2 }; g.dice = 4; });
   // A few tiles ask a little less of one faction in trials games, to make up for the new restriction.
   const TRIAL_SLOTS = { hall2: ['A', 'any', 'B'], hall3: ['B', 'any', 'A'], hall6: ['A', 'B', 'B', 'any', 'any'], grand3: ['B', 'any'],
     grand4: ['A', 'any', 'any'], grand6: ['A', 'A', 'B', 'any'], sport1: ['A', 'any'], sport2: ['B', 'any'] };

@@ -16,6 +16,8 @@
     ladder: true,
     // The Missing Patrol is a battle here (it needs the cook, as before).
     tileCats: { start_dinner: 'grand' },
+    // ...and it wants two steel (Blade) heroes rather than one of each.
+    tileGuests: { start_dinner: ['A', 'A'] },
     rarities: ['Common', 'Uncommon', 'Rare', 'Epic', 'Legendary', 'Mythic'],
     art: [['storm-oil', 'Storm and Lamplight'], ['war-table', 'War Table']],
     events: {
@@ -64,7 +66,7 @@
       hB5: ['Bone Diviner', '🦴'],
       hA6: ['Lantern Guard Captain', '🏮'],
       hB6: ['Moon Priestess', '🌙'],
-      hA7: ['The Exiled Prince', '🤴'],
+      hA7: ['The Exiled Princess', '🤴'],
       hB7: ['The Glass Witch', '🪞'],
       hA8: ['Warlord Tamsin', '⚔️'],
       hB8: ['Keeper of the Deep Archive', '📚'],
@@ -179,7 +181,7 @@
     common: {
       A: [['Oathsworn Militia', '🪖'], ['Warden-Ranger', '🏹'], ['Dwarf Delver', '⛏️'], ['Caravan Sentinel', '🛡️'],
         ['Sellsword Captain', '🗡️'], ['Elf Outrider', '🍃'], ['Shield Maiden', '🛡️'], ['Beast Hunter', '🐺'],
-        ['Blood-Oath Berserker', '🪓'], ['Orc Exile', '🌋'], ['The Black Company', '🏴'], ['Masked Reaver', '🎭'],
+        ['Blood-Oath Berserker', '🪓'], ['Dangerous Exile', '🌋'], ['The Black Company', '🏴'], ['Masked Reaver', '🎭'],
         ['Scarred Veteran', '🎖️'], ['Gryphon Rider', '🦅'], ['Landless Knight', '🐎'], ['The Oathbreaker', '⛓️']],
       B: [['Hedge Mage', '🌿'], ['Tower Adept', '🪄'], ['Dawn Cleric', '☀️'], ['Lore-Bard', '🎶'],
         ['Seer of the Mists', '🔮'], ['Elf Herbalist', '🍄'], ['Fen Druid', '🦌'], ['Dwarf Runesmith', '🔷'],

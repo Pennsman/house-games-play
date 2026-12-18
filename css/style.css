@@ -125,7 +125,12 @@ aside h3 { font-size:15px; margin:12px 0 7px; }
 /* Always in reach: what you have, who can work, and what to do next. */
 .dock { position:sticky; top:0; z-index:5; display:flex; flex-direction:column; gap:6px; margin-bottom:8px; padding:5px 0 7px; }
 .dock .hud, .dock .hostbar { background:linear-gradient(180deg,var(--panel),var(--panel2)); }
-.hud { display:flex; gap:8px; align-items:stretch; flex-wrap:wrap; padding:7px 9px; }
+.hud { display:flex; gap:8px 10px; align-items:center; flex-wrap:wrap; padding:7px 9px; }
+.hud .track { flex:none; }
+.hud .court { flex:0 1 230px; padding:4px 10px; font-size:13px; }
+.hud .court .event { font-size:11.5px; color:var(--mute); }
+.hud .menubtn { margin-left:auto; display:inline-flex; align-items:center; gap:6px; }
+.hud .menubtn .ic { width:16px; height:16px; }
 .counter { min-width:104px; display:flex; flex-direction:row; align-items:center; justify-content:center; gap:8px; padding:4px 12px; border-radius:10px;
   background:radial-gradient(120% 100% at 50% 0%,var(--card),var(--panel2)); border:1px solid color-mix(in srgb,var(--gilt) 40%,transparent); box-shadow:inset 0 1px 0 rgba(255,255,255,.07); }
 .counter > span { display:flex; flex-direction:column; align-items:flex-start; line-height:1.15; }
@@ -136,8 +141,8 @@ aside h3 { font-size:15px; margin:12px 0 7px; }
 .pips { display:flex; gap:3px; margin:2px 0; }
 .pips i { width:11px; height:11px; border-radius:2px; transform:rotate(45deg) scale(.85); background:var(--bg); border:1px solid color-mix(in srgb,var(--gilt) 40%,transparent); }
 .pips i.on { background:var(--accent2); border-color:#fff8; box-shadow:0 0 7px var(--glow); }
-.crew { display:flex; gap:12px; flex:1; flex-wrap:wrap; align-items:center; }
-.borrow { flex-direction:column; gap:0; font-size:12.5px; }
+.crew { display:flex; gap:12px; flex:1 1 300px; flex-wrap:wrap; align-items:center; }
+.borrow { font-size:12.5px; } .borrow small { margin-left:3px; }
 
 .hostbar { display:flex; gap:10px; align-items:center; flex-wrap:wrap; padding:9px 13px; }
 .hostbar.active { border-color:var(--gilt); box-shadow:0 0 0 1px var(--accent), 0 10px 26px #000a; }
@@ -217,7 +222,11 @@ img.art { position:absolute; inset:0; width:100%; height:100%; object-fit:cover;
 .plaque header { font:700 14.5px/1.15 var(--font); margin-bottom:3px; color:var(--gilt-hi); }
 .plaque p { border-top:1px solid color-mix(in srgb,var(--gilt) 35%,transparent); margin-top:4px; padding-top:4px; }
 .plaque .bad { color:#ff8496; }
-.guest > .vp { position:absolute; z-index:2; right:-7px; top:42%; }
+.guest > .vp { position:absolute; z-index:2; right:7px; top:73px; }
+/* On a hero, VP is the least of the details: a small quiet chip, not a gold medal. */
+.guest > .vp { flex-direction:row; gap:2px; width:auto; height:17px; padding:0 6px; border-radius:9px; background:#0b0a12bb; border:1px solid color-mix(in srgb,var(--gilt) 35%,transparent); box-shadow:none; color:var(--gilt-hi); }
+.guest > .vp b { font-size:11px; } .guest > .vp i { font-size:7px; opacity:.8; }
+.guest > .vp.neg { background:#4a1020cc; border-color:#c25a6e88; color:#ffc2cc; }
 .corner { position:absolute; top:7px; left:7px; display:flex; flex-direction:column; gap:4px; }
 .corner span { width:25px; height:25px; border-radius:50%; display:grid; place-items:center; font:700 12px var(--font); color:var(--gilt-hi);
   background:rgba(10,8,16,.82); border:1px solid color-mix(in srgb,var(--gilt) 70%,transparent); box-shadow:0 2px 5px #0009; }
@@ -359,16 +368,17 @@ details .hand { padding-top:4px; }
   .rivals { flex-wrap:nowrap; overflow-x:auto; padding-bottom:4px; }
   .rival { flex:none; max-width:82%; gap:7px; }
   .top { gap:8px; } .top h1 { font-size:22px; } .vignette { width:72px; height:48px; }
-  /* Only the choice in hand stays pinned; coin and crew scroll away. */
+  /* The status bar stays pinned; the choice in hand sits just under it. */
   .dock { display:contents; }
-  .hud { margin-bottom:6px; }
+  .hud { position:sticky; top:0; z-index:6; margin-bottom:6px; background:linear-gradient(180deg,var(--panel),var(--panel2)); }
+  .hud .court { flex:1 1 100%; font-size:12px; } .hud .court .event { display:none; }
+  .hud .menubtn span { display:none; }
   .hostbar { margin-bottom:8px; background:linear-gradient(180deg,var(--panel),var(--panel2)); }
-  .hostbar.active { position:sticky; top:4px; z-index:5; }
+  .hostbar.active { position:sticky; top:calc(var(--hudh, 90px) + 4px); z-index:5; }
   .track { gap:2px; padding:0; } .track i, .track i.now { width:17px; height:17px; font-size:10px; } .track i .ic { width:11px; height:11px; }
   .counter > span small { text-align:left; }
   .tile .info { padding-left:8px; padding-right:8px; }
   .tile header { font-size:12.5px; } .emblem { width:27px; height:27px; } .emblem .ic { width:15px; height:15px; }
-  .guest > .vp { right:-4px; width:27px; height:27px; }
   .plaque { padding:24px 6px 7px; } .plaque header { font-size:13px; } .guest p { font-size:11.5px; }
 }
 .guest p .at { display:block; margin-top:2px; padding:1px 4px; border-radius:4px; background:color-mix(in srgb,var(--gilt) 18%,transparent); }
@@ -385,7 +395,7 @@ details .hand { padding-top:4px; }
 .die { width:40px; height:40px; display:grid; place-items:center; font:700 20px var(--font); font-style:normal; background:#f1ead8; color:#222; border-radius:8px; box-shadow:0 2px 6px #000a; animation:fade .4s; }
 .die.six { background:var(--gilt-hi); color:#1b1200; box-shadow:0 0 14px var(--gilt-hi); }
 
-.aptcol { position:absolute; left:7px; top:68px; display:flex; flex-direction:column; gap:3px; z-index:2; max-height:150px; flex-wrap:wrap; }
+.aptcol { position:absolute; left:7px; top:38px; display:flex; flex-direction:column; gap:3px; z-index:2; max-height:150px; flex-wrap:wrap; }
 .aptcol > span { width:22px; height:22px; border-radius:50%; display:grid; place-items:center; background:#0009; border:1px solid color-mix(in srgb,var(--gilt) 55%,transparent); color:var(--gilt-hi); font:700 14px var(--font); }
 .aptcol .ic { width:13px; height:13px; margin:0; }
 .aptcol .none { opacity:.5; }
@@ -400,6 +410,9 @@ details .hand { padding-top:4px; }
 .rico { position:absolute; top:7px; right:7px; z-index:2; width:28px; height:28px; border-radius:50%; display:grid; place-items:center; background:rgba(10,8,16,.78); border:1.5px solid var(--rare,#c4c4cc); box-shadow:0 0 8px color-mix(in srgb,var(--rare,#c4c4cc) 45%,transparent); }
 .rico svg { width:17px; height:17px; fill:var(--rare,#c4c4cc); }
 .rico.r0 { --rare:#d8c58a; }
+/* Hero level: a small die under the rarity badge. */
+.lvlbox { position:absolute; top:41px; right:8px; z-index:2; width:26px; height:26px; border-radius:6px; display:grid; place-items:center; background:#f1ead8; color:#1b1200; font:800 15px/1 var(--font); box-shadow:0 1px 4px #000a, inset 0 -2px 0 #0002; }
+.guest p .at .ic { width:13px; height:13px; vertical-align:-2px; margin:0 1px; }
 
 .rii { display:inline-grid; place-items:center; width:19px; height:19px; vertical-align:middle; margin-left:2px; border-radius:50%; background:rgba(10,8,16,.7); border:1px solid var(--rare,#c4c4cc); }
 .rii svg { width:12px; height:12px; fill:var(--rare,#c4c4cc); }
@@ -412,3 +425,9 @@ details .hand { padding-top:4px; }
 @keyframes nudge { 50% { transform:translateY(-4px); } }
 @keyframes tumble { 25% { transform:rotate(14deg) translateY(-3px); } 75% { transform:rotate(-14deg) translateY(2px); } }
 .rolled button:disabled { opacity:.35; }
+
+/* The tile being staffed: kind, slots and target, beside the hero choice. */
+.ctx { display:flex; gap:12px; align-items:center; flex-wrap:wrap; padding:3px 10px; border-radius:8px; background:#0006; border:1px solid color-mix(in srgb,var(--gilt) 35%,transparent); }
+.ctx .kind { display:inline-flex; align-items:center; gap:4px; color:var(--gilt-hi); }
+.ctx .slotsum { display:inline-flex; align-items:center; gap:6px; }
+.ctx .target { color:var(--gilt-hi); font-weight:600; }

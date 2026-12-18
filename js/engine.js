@@ -15,9 +15,9 @@
   const level = p => { let lv = 1; while (lv < MAX_LEVEL && p.pips >= pipsFor(lv + 1)) lv++; return lv; };
   // Heroes ask for a renown level, 1 to 12 (`req`); older cards use `level`.
   const MAX_STAFF = 10;
-  // Trials games (an alternate Hearth & Hero): no renown gates. Quests, delves and battles take only heroes with
+  // Trials games (an alternate Hearth & Hero): tiles have no renown gate, but a hero needs your renown level to be at least their own. Quests, delves, battles and districts take only heroes with
   // an icon for that kind of work, and the tile's level is how many sixes the heroes' dice must show.
-  const APT_KEY = { hall: 'quest', sport: 'delve', grand: 'battle' };
+  const APT_KEY = { hall: 'quest', sport: 'delve', grand: 'battle', land: 'district' };
   // `any` (the family) goes anywhere; `boost` gives extra dice on one kind of tile.
   const willing = (s, def, g) => !s.trials || !APT_KEY[def.cat] || g.any || ((g.apt && g.apt[APT_KEY[def.cat]]) || 0) > 0;
   const diceOf = (g, def) => (g.dice !== undefined ? g.dice : (g.req || g.level || 1)) + (def && g.boost && g.boost.cat === def.cat ? g.boost.n : 0);
@@ -31,7 +31,7 @@
     }
     return Math.max(0, 1 - miss);
   }
-  const canUse = (p, g) => p.trials || level(p) >= (g.req || g.level);
+  const canUse = (p, g) => level(p) >= (g.req || g.level);
   const hasPerk = (p, perk) => p.tiles.some(t => t.def.perk === perk);
   const player = s => s.players[s.current];
 
@@ -61,7 +61,8 @@
   // Trials games may ask fewer of a faction on some tiles (def.trials).
   // An edition may also file a tile under another kind (`tileCats`, e.g. the Missing Patrol is a battle in Hearth & Hero).
   const tileInst = (s, def) => {
-    const o = Object.assign({}, s.trials && def.trials, s.tileCats && s.tileCats[def.id] ? { cat: s.tileCats[def.id] } : null);
+    const o = Object.assign({}, s.trials && def.trials, s.tileCats && s.tileCats[def.id] ? { cat: s.tileCats[def.id] } : null,
+      s.tileGuests && s.tileGuests[def.id] ? { guests: s.tileGuests[def.id] } : null);
     return { uid: ++s.uid, def: Object.keys(o).length ? Object.assign({}, def, o) : def, flipped: false };
   };
   // A flipped tile whose back is `final` is finished: it stays in play for its effect but is never hosted again.
@@ -71,8 +72,8 @@
 
   function addPips(p, n) { p.pips = Math.max(0, Math.min(MAX_PIPS, p.pips + n)); }
 
-  function createGame({ players, seed = Date.now() % 2147483647, ladder = false, trials = false, tileCats = null }) {
-    const s = { seed, uid: 0, round: 1, current: 0, first: 0, phase: 'action', queue: [], log: [], bought: 0, refreshed: false, gossiped: false, over: false, ladder, trials, tileCats };
+  function createGame({ players, seed = Date.now() % 2147483647, ladder = false, trials = false, tileCats = null, tileGuests = null }) {
+    const s = { seed, uid: 0, round: 1, current: 0, first: 0, phase: 'action', queue: [], log: [], bought: 0, refreshed: false, gossiped: false, over: false, ladder, trials, tileCats, tileGuests };
     const roster = ladder ? C.LADDER : C.GUESTS;
     const inDeck = key => shuffle(s, roster.filter(g => deckOf(s, g) === key).map(g => card(s, g)));
     const casual = inDeck(starterDeck(s));
@@ -278,7 +279,7 @@
       // A hero who works as a servant stands in for one job of that kind on the tile.
       if (g.serves) { const k = jobs.findIndex(j => j.job === 'tile' && j.role === g.serves); if (k >= 0) jobs.splice(k, 1); }
       if (g.escort) jobs.push({ role: g.escort, job: g.uid });
-      if (g.service) jobs.push({ role: g.faction === 'A' ? 'aideA' : 'aideB', job: g.uid });
+      if (g.service) jobs.push({ role: g.aide || (g.faction === 'A' ? 'aideA' : 'aideB'), job: g.uid });
     }
     const assign = [];
     const take = role => {
