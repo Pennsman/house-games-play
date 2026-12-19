@@ -123,12 +123,13 @@
     if (o.hire) bits.push(`${ic('hire')}hire ${o.hire}`);
     if (typeof o.recruit === 'string') bits.push(`${ic('hire')}hire a ${roleName(o.recruit)}`);
     for (const role of o.recruits || []) bits.push(`${ic('hire')}hire a ${roleName(role)}`);
-    if (o.serves) bits.push(`${tic(o.serves)}works as your ${roleName(o.serves)}`);
+    if (o.serves) bits.push(`<span title="Works as your ${roleName(o.serves)}">Works as ${tic(o.serves)}</span>`);
     if (o.at) {
       const { cat, ...rest } = o.at;
       bits.push(`<span class="at" title="Only when sent to a ${T.categories[cat][0]}">At ${tic(cat)}: ${effects(Object.assign({ rarity: o.rarity }, rest))}</span>`);
     }
     if (o.boost && trials()) bits.push(`<span title="+${o.boost.n} dice at a ${T.categories[o.boost.cat][0]}">+${o.boost.n}${ic('die')} at ${tic(o.boost.cat)}</span>`);
+    if (o.burn) bits.push(`<span title="This card is discarded for good after it is used">${ic('burn')}</span>`);
     if (o.fair) bits.push(`${ic('tent')}Future ${T.events.fair[0]}s produce 300 coin and 2${repIc()}`);
     if (o.pick) bits.push(`${ic('cards')}draw 2${ladder() ? rarityGlyph(1, T.words.common) : ` ${T.words.common}`}, keep 1`);
     if (o.match) bits.push(`+${o.match}${repIc()} beside ${T.factions.B[1]} ${ladder() ? 'rare+' : T.words.noble}`);
@@ -201,7 +202,7 @@
       <div class="info">${body}<footer><span class="seals">${vpSeal(vp)}${back === null ? '' : flipSeal(back)}</span>${priceTag === null ? '' : `<span class="price">${coin(priceTag)}</span>`}</footer></div></div>`;
   }
 
-  const aideOf = g => g.aide || (g.faction === 'A' ? 'aideA' : 'aideB');
+  const aideOf = g => g.aide || (g.faction === 'B' ? 'aideB' : 'aideA');
   // Which of this guest's servants cannot be found once the tile and the chosen guests have theirs.
   function lacking(p, def, picked, g) {
     const base = def && !E.assignStaff(p, def, picked).missing ? def : { staff: [] };

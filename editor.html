@@ -85,11 +85,33 @@
   body.phone .locs label { padding:8px 12px; }
   body.phone #prompt { inset:4%; }
   body.phone #toast { max-width:92vw; }
+
+  #stats { display:none; padding:14px; max-width:1200px; margin:0 auto; }
+  body.stats #stats { display:block; } body.stats main, body.stats .filters, body.stats #ftoggle { display:none !important; }
+  #stats .panel { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:12px; margin-bottom:12px; }
+  #stats .ctl { display:flex; flex-wrap:wrap; gap:10px 16px; align-items:flex-end; }
+  #stats .ctl label.f { display:flex; flex-direction:column; gap:3px; font-size:11px; color:var(--dim); }
+  #stats .grp { display:flex; flex-wrap:wrap; gap:5px; align-items:center; margin-top:8px; }
+  #stats .grp > b { font-size:11px; color:var(--gold); font-weight:600; min-width:92px; }
+  #stats .chip { display:inline-flex; gap:5px; align-items:center; padding:3px 9px; border:1px solid var(--line); border-radius:99px; background:#2a2c36; cursor:pointer; font-size:12px; }
+  #stats .chip:has(input:checked) { border-color:var(--gold); background:#3a3320; color:var(--gold); }
+  #stats .chip input { display:none; }
+  #stats .sum { color:var(--dim); margin:0 0 8px; } #stats .sum b { color:var(--ink); }
+  #chart { display:flex; align-items:flex-end; gap:6px; height:280px; padding:22px 4px 0; border-bottom:1px solid var(--line); overflow-x:auto; }
+  #chart .col { flex:1 1 0; min-width:34px; max-width:90px; height:100%; display:flex; flex-direction:column; justify-content:flex-end; align-items:center; cursor:pointer; position:relative; }
+  #chart .col .n { font-size:12px; margin-bottom:3px; } #chart .col .stk { width:100%; display:flex; flex-direction:column-reverse; border-radius:4px 4px 0 0; overflow:hidden; }
+  #chart .col .stk i { display:block; } #chart .col:hover .stk, #chart .col.sel .stk { outline:2px solid var(--gold); }
+  #xl { display:flex; gap:6px; padding:5px 4px 0; overflow-x:auto; }
+  #xl span { flex:1 1 0; min-width:34px; max-width:90px; text-align:center; font-size:11px; color:var(--dim); word-break:break-word; }
+  #legend { display:flex; flex-wrap:wrap; gap:4px 14px; margin-top:10px; font-size:12px; color:var(--dim); }
+  #legend i { display:inline-block; width:10px; height:10px; border-radius:2px; margin-right:5px; }
+  #names { margin-top:10px; display:flex; flex-wrap:wrap; gap:5px; } #names span { padding:2px 8px; border-radius:5px; background:#2a2c36; border-left:4px solid var(--gold); font-size:12px; }
 </style></head>
 <body>
 <header>
   <h1>Card editor</h1>
   <button id="ftoggle">Filters</button>
+  <button id="stbtn">Stats</button>
   <button class="go" id="copyall">Copy changes</button>
   <div class="filters">
   <select id="edition"><option value="fantasy">Hearth &amp; Hero</option><option value="haunted">Hollow Manor</option></select>
@@ -104,6 +126,22 @@
   </div>
 </header>
 <main id="list"></main>
+<section id="stats">
+  <div class="panel">
+    <div class="ctl">
+      <label class="f">Edition<select id="st-ed"><option value="fantasy">Hearth &amp; Hero</option><option value="haunted">Hollow Manor</option></select></label>
+      <label class="f">Look at<select id="st-set"><option value="heroes">Heroes / guests</option><option value="tiles">Tiles</option><option value="family">Family and patrons</option></select></label>
+      <label class="f">Count by<select id="st-metric"></select></label>
+      <label class="f">Colour bars by<select id="st-group"></select></label>
+      <label class="f">Level from<input id="st-lo" type="number" placeholder="any"></label>
+      <label class="f">to<input id="st-hi" type="number" placeholder="any"></label>
+      <label class="f">Name<input id="st-q" type="search" placeholder="Search"></label>
+      <button id="st-clear">Clear filters</button>
+    </div>
+    <div id="st-chips"></div>
+  </div>
+  <div class="panel"><p class="sum" id="st-sum"></p><div id="chart"></div><div id="xl"></div><div id="legend"></div><div id="names"></div></div>
+</section>
 <div id="zoom"><img></div><div id="toast"></div>
 <div id="prompt"><b>Prompt for the AI model</b><textarea readonly></textarea><div class="row"><button id="copy">Copy</button><button id="close">Close</button></div></div>
 <script>
@@ -226,7 +264,7 @@ function ico(name) {
   const m = { vp: '<span class="vpchip">VP</span> ', money: I.svg('coin') + ' ', rep: t('rep') + ' ', invite: I.svg('cards') + ' ', noble: I.svg('crown') + ' ',
     dismiss: I.svg('door') + ' ', hire: I.svg('hire') + ' ', pick: I.svg('cards') + ' ', same: I.svg('cards') + ' ', up: I.svg('cards') + ' ', leap: I.svg('cards') + ' ',
     level: I.svg('die') + ' ', req: I.svg('die') + ' ', mod: I.svg('coin') + ' ', copies: I.svg('tiles') + ' ', cat: t('hall') + ' ', 'at.cat': I.svg('target') + ' ',
-    faction: t('A') + ' ', rarity: I.svg('star') + ' ', serves: t('aideA') + ' ', recruit: I.svg('hire') + ' ', escort: I.svg('person') + ' ' };
+    burn: I.svg('burn') + ' ', faction: t('A') + ' ', rarity: I.svg('star') + ' ', serves: t('aideA') + ' ', recruit: I.svg('hire') + ' ', escort: I.svg('person') + ' ' };
   return m[k] || '';
 }
 const slotIcon = (name, v) => { const I = FRAME.contentWindow.Icons, t = k => I.svg(I.key(ed(), k));
@@ -252,7 +290,7 @@ function card(base) {
     const ladder = kind === 'ladder', family = kind === 'guests' && it.tier === 0 || it.deck === 'shared';
     art = '';
     const at = it.at || {}, fn = D.factionNames[e] || {};
-    const facOpts = e === 'fantasy' ? [['A', 'Steel · ' + (fn.A || ['Blade'])[0]], ['B', 'Magic · ' + (fn.B || ['Arcane'])[0]]] : [['A', 'A'], ['B', 'B']];
+    const facOpts = e === 'fantasy' ? [['A', 'Steel · ' + (fn.A || ['Blade'])[0]], ['B', 'Magic · ' + (fn.B || ['Arcane'])[0]], ['C', 'Both · ' + (fn.C || ['Spellblade'])[0]]] : [['A', 'A'], ['B', 'B'], ['C', 'Both (A and B)']];
     const comp = it.service ? (it.aide || (it.faction === 'A' ? 'aideA' : 'aideB')) : '';
     const apt = it.apt || {};
     const everywhere = !!it.any || LOCS.every(([k]) => apt[k] > 0);
@@ -277,7 +315,8 @@ function card(base) {
     <fieldset><legend>${ico('@coin')}Reward when sent out</legend><div class="grid">${NUM_GUEST.filter(([f]) => (ladder || !['same', 'up', 'leap'].includes(f)) && !(ladder && ['invite', 'noble'].includes(f))).map(([f, l]) => num(f, l, it[f] || 0, f === 'money' ? 100 : 1)).join('')}</div></fieldset>
     <fieldset><legend>${ico('#steward')}Servant work</legend><div class="grid">
       ${sel('serves', 'Works as', [['', 'no'], ...ROLE_OPTS()], it.serves || '')}
-      ${sel('recruit', 'Hires a', [['', 'no'], ...ROLE_OPTS()], it.recruit || '')}</div></fieldset>
+      ${sel('recruit', 'Hires a', [['', 'no'], ...ROLE_OPTS()], it.recruit || '')}
+      <label class="chk" style="grid-column:1/-1"><input type="checkbox" data-f="burn" ${it.burn ? 'checked' : ''}> ${ico('burn')}Discarded for good after use</label></div></fieldset>
     <fieldset><legend>${ico('@target')}Bonus at a kind of tile</legend><div class="grid">
       ${sel('at.cat', 'Tile type', [['', 'none'], ...D.categories.map(c => [c, (cats[c] || [c])[0]])], at.cat || '')}
       ${num('at.money', 'Coin bonus', at.money || 0, 100)}${num('at.rep', 'Pips bonus', at.rep || 0)}</div></fieldset>`;
@@ -316,6 +355,7 @@ function readCard(el) {
   for (const inp of el.querySelectorAll('[data-f]')) {
     const f = inp.dataset.f; let val = inp.type === 'checkbox' ? inp.checked : inp.value;
     if (inp.type === 'number') val = Number(val) || 0;
+    if (f === 'burn') { if (val) v.burn = true; else delete v.burn; continue; }
     if (f === 'hasback') { if (!val) v.back = null; else if (!v.back) v.back = { vp: 0, money: 0, rep: 0, invite: 0, noble: 0, dismiss: 0 }; continue; }
 
     if (f.includes('.')) {
@@ -512,5 +552,143 @@ $('#copyall').onclick = async () => {
   catch (e) { $('#prompt').style.display = 'flex'; $('#prompt textarea').select(); toast('Copy blocked: select the text and copy it.'); }
 };
 $('#close').onclick = () => $('#prompt').style.display = 'none';
+// ---- Stats page: histograms over the cards as they are now (edits included) ----
+const PAL = ['#e3b653', '#6fcf8e', '#5a9be0', '#e8707a', '#b88be0', '#e08a4e', '#6ccbd1', '#c8c8d0'];
+const gcd = (a, b) => b ? gcd(b, a % b) : Math.abs(a);
+const catLbl = c => ((D.catNames[ed()] || {})[c] || [c])[0];
+const facLbl = f => { const n = (D.factionNames[ed()] || {})[f]; return ed() === 'fantasy' ? (f === 'A' ? 'Steel' : f === 'B' ? 'Magic' : 'Both') + (n ? ' · ' + n[0] : '') : (f === 'C' ? 'Both' : 'Faction ' + f); };
+const roleLbl = r => ((D.roleNames || {})[r] || [r])[0];
+const placesOf = h => h.any ? 4 : LOCS.filter(([k]) => (h.apt || {})[k] > 0).length;
+const goes = (h, k) => k === 'any' ? placesOf(h) === 4 : (h.any || (h.apt || {})[k] > 0);
+const noteOf = it => (S.notes[kindOf(it) + ':' + it.id] || {}).text;
+const bucket = (n, edges) => { for (const [lim, l] of edges) if (n <= lim) return l; return null; };
+const HERO_METRICS = () => [
+  { id: 'money', label: 'Coin payout', fn: h => h.money || 0 },
+  { id: 'vp', label: 'Victory points', fn: h => h.vp || 0 },
+  { id: 'rep', label: 'Renown pips', fn: h => h.rep || 0 },
+  { id: 'lvl', label: 'Level (renown needed)', fn: h => (h.req ?? h.level) || 0 },
+  { id: 'rar', label: ed() === 'fantasy' ? 'Rarity' : 'Kind', fn: h => ed() === 'fantasy' ? D.rarities[h.rarity - 1] : (h.tier === 2 ? 'Noble' : 'Common'), order: ed() === 'fantasy' ? D.rarities : ['Common', 'Noble'] },
+  { id: 'fac', label: 'Affinity', fn: h => facLbl(h.faction) },
+  ...(ed() === 'fantasy' ? [{ id: 'places', label: 'Number of places they go', fn: placesOf },
+    { id: 'boostn', label: 'Bonus dice', fn: h => (h.boost || {}).n || 0 }] : []),
+  { id: 'draw', label: 'Heroes drawn on payout', fn: h => (h.same || 0) + (h.up || 0) + (h.leap || 0) },
+  { id: 'serves', label: 'Works as servant', fn: h => h.serves ? roleLbl(h.serves) : 'none' },
+  { id: 'recruit', label: 'Hires servant', fn: h => h.recruit ? roleLbl(h.recruit) : 'none' },
+  { id: 'at', label: 'Bonus at tile type', fn: h => h.at && h.at.cat ? catLbl(h.at.cat) : 'none' },
+  { id: 'comp', label: 'Needs a companion', fn: h => (h.service ? (h.aide || (h.faction === 'A' ? 'aideA' : 'aideB')) : h.escort) ? 'yes' : 'no' },
+];
+const TILE_METRICS = () => [
+  { id: 'lvl', label: 'Level (renown needed)', fn: t => t.level || 0 },
+  { id: 'cat', label: 'Tile type', fn: t => catLbl(t.cat) },
+  { id: 'slots', label: 'Hero slots', fn: t => (t.guests || []).length },
+  { id: 'staff', label: 'Servant jobs', fn: t => (t.staff || []).length },
+  { id: 'fm', label: 'Coin reward, front', fn: t => (t.front || {}).money || 0 },
+  { id: 'bm', label: 'Coin reward, flipped', fn: t => t.back ? (t.back.money || 0) : null },
+  { id: 'fv', label: 'VP, front', fn: t => (t.front || {}).vp || 0 },
+  { id: 'bv', label: 'VP, flipped', fn: t => t.back ? (t.back.vp || 0) : null },
+  { id: 'fr', label: 'Renown pips, front', fn: t => (t.front || {}).rep || 0 },
+  { id: 'br', label: 'Renown pips, flipped', fn: t => t.back ? (t.back.rep || 0) : null },
+  { id: 'copies', label: 'Copies', fn: t => t.copies || 1 },
+  { id: 'price', label: 'Price adjust', fn: t => t.mod || 0 },
+  { id: 'flip', label: 'Has flip side', fn: t => t.back ? 'yes' : 'no' },
+];
+function statSet() {
+  const set = $('#st-set').value, deck = ed() === 'fantasy' ? 'ladder' : 'classic';
+  if (set === 'tiles') return { set, items: D.tiles.map(merged), metrics: TILE_METRICS() };
+  const list = D.guests.filter(g => set === 'family' ? g.deck === 'shared' : g.deck === deck);
+  return { set, items: list.map(merged), metrics: HERO_METRICS() };
+}
+function statChips(set) {
+  const e = ed(), g = (id, title, opts) => `<div class="grp"><b>${title}</b>${opts.map(([v, l]) => `<label class="chip"><input type="checkbox" data-st="${id}" value="${v}">${l}</label>`).join('')}</div>`;
+  const must = [['edited', 'Edited by you'], ['notes', 'Has custom text']];
+  if (set === 'tiles') return g('cat', 'Tile type', D.categories.map(c => [c, catLbl(c)])) +
+    g('must', 'Must have', [['flip', 'Flip side'], ['noflip', 'No flip side'], ['start', 'Starting tile'], ['noslots', 'No hero slots'], ['staff', 'Servant jobs'], ...must]);
+  if (set === 'family') return g('fac', 'Affinity', ['A', 'B', 'C'].map(f => [f, facLbl(f)])) + g('must', 'Must have', [['serves', 'Works as servant'], ['recruit', 'Hires servant'], ['at', 'Tile bonus'], ['boost', 'Bonus dice'], ...must]);
+  return (e === 'fantasy' ? g('rar', 'Rarity', D.rarities.map((r, i) => [i + 1, r])) : g('rar', 'Kind', [[1, 'Common'], [2, 'Noble']])) +
+    (e === 'fantasy' ? g('place', 'Can go to', [...LOCS.map(([k, c]) => [k, catLbl(c)]), ['any', '∞ Anywhere']]) : '') +
+    g('fac', 'Affinity', ['A', 'B', 'C'].map(f => [f, facLbl(f)])) +
+    g('must', 'Must have', [['serves', 'Works as servant'], ['recruit', 'Hires servant'], ['at', 'Tile bonus'], ['boost', 'Bonus dice'], ['comp', 'Needs companion'], ['draw', 'Draws heroes'], ...must]);
+}
+function statControls() {
+  $('#st-ed').value = ed();
+  const { set, metrics } = statSet();
+  const keep = $('#st-metric').value, keepG = $('#st-group').value;
+  $('#st-metric').innerHTML = metrics.map(m => `<option value="${m.id}">${m.label}</option>`).join('');
+  const groups = set === 'tiles' ? ['cat', 'flip', 'slots'] : ['rar', 'fac', 'serves', 'at'];
+  $('#st-group').innerHTML = '<option value="">none (one colour)</option>' + groups.map(id => `<option value="${id}">${metrics.find(m => m.id === id)?.label || id}</option>`).join('');
+  if (metrics.some(m => m.id === keep)) $('#st-metric').value = keep; else $('#st-metric').value = set === 'tiles' ? 'lvl' : 'money';
+  if (groups.includes(keepG)) $('#st-group').value = keepG; else $('#st-group').value = set === 'tiles' ? 'cat' : (ed() === 'fantasy' && set === 'heroes' ? 'rar' : '');
+  $('#st-chips').innerHTML = statChips(set);
+}
+function statPass(it, set, F, lo, hi, q) {
+  const e = ed(), has = k => F[k] && F[k].size;
+  if (set === 'tiles') {
+    if (has('cat') && !F.cat.has(it.cat)) return false;
+  } else {
+    if (has('rar') && !F.rar.has(String(e === 'fantasy' ? it.rarity : it.tier))) return false;
+    if (has('fac') && !F.fac.has(it.faction)) return false;
+    if (has('place') && ![...F.place].some(k => goes(it, k))) return false;
+  }
+  const lv = set === 'tiles' ? it.level : (it.req ?? it.level) || 0;
+  if (lo !== null && lv < lo) return false;
+  if (hi !== null && lv > hi) return false;
+  if (q && !((it.names[e] || '') + ' ' + it.id).toLowerCase().includes(q)) return false;
+  const tests = {
+    edited: () => !!edit(kindOf(it), it.id), notes: () => !!(noteOf(it) || '').trim(),
+    flip: () => !!it.back, noflip: () => !it.back, start: () => !!it.start, noslots: () => !(it.guests || []).length, staff: () => (it.staff || []).length > 0,
+    serves: () => !!it.serves, recruit: () => !!it.recruit, at: () => !!(it.at && it.at.cat), boost: () => !!(it.boost && it.boost.n),
+    comp: () => !!(it.service || it.escort), draw: () => (it.same || 0) + (it.up || 0) + (it.leap || 0) > 0,
+  };
+  return !has('must') || [...F.must].every(k => tests[k]());
+}
+const statMean = a => a.reduce((x, y) => x + y, 0) / a.length;
+function statChart() {
+  const { set, items, metrics } = statSet(), e = ed();
+  const F = {}; document.querySelectorAll('#st-chips input:checked').forEach(c => (F[c.dataset.st] = F[c.dataset.st] || new Set()).add(c.value));
+  const num = id => { const v = $(id).value; return v === '' ? null : Number(v); };
+  const lo = num('#st-lo'), hi = num('#st-hi'), q = $('#st-q').value.toLowerCase().trim();
+  const m = metrics.find(x => x.id === $('#st-metric').value) || metrics[0], gm = metrics.find(x => x.id === $('#st-group').value);
+  const list = items.filter(it => statPass(it, set, F, lo, hi, q)).map(it => ({ it, v: m.fn(it), g: gm ? String(gm.fn(it)) : 'All' })).filter(r => r.v !== null && r.v !== undefined);
+  const nums = list.length > 0 && list.every(r => typeof r.v === 'number');
+  // Bucket order: numbers ascending with empty steps shown; words in the order the game lists them, else by size.
+  let keys;
+  if (nums) {
+    const vs = [...new Set(list.map(r => r.v))].sort((a, b) => a - b);
+    let step = vs.reduce((g, v, i) => i ? gcd(g, v - vs[i - 1]) : 0, 0) || 1;
+    if (vs[0] !== 0 || true) step = vs.reduce((g, v) => gcd(g, v), step) || 1;
+    if ((vs[vs.length - 1] - vs[0]) / step > 40) step = Math.ceil((vs[vs.length - 1] - vs[0]) / 40);
+    keys = []; for (let v = vs[0]; v <= vs[vs.length - 1]; v += step) keys.push(v);
+    list.forEach(r => { r.k = keys[Math.floor((r.v - keys[0]) / step)]; });
+  } else {
+    const cnt = {}; list.forEach(r => { r.k = String(r.v); cnt[r.k] = (cnt[r.k] || 0) + 1; });
+    keys = Object.keys(cnt).sort((a, b) => m.order ? m.order.indexOf(a) - m.order.indexOf(b) : cnt[b] - cnt[a]);
+  }
+  const gorder = gm && gm.order ? gm.order.filter(g => list.some(r => r.g === g)) : [...new Set(list.map(r => r.g))].sort();
+  const col = g => PAL[Math.max(0, gorder.indexOf(g)) % PAL.length];
+  const by = {}; keys.forEach(k => by[k] = []); list.forEach(r => by[r.k].push(r));
+  const max = Math.max(1, ...keys.map(k => by[k].length));
+  $('#chart').innerHTML = keys.map(k => `<div class="col" data-k="${k}" title="${by[k].length} × ${k}"><span class="n">${by[k].length || ''}</span><div class="stk" style="height:${by[k].length / max * 215}px">${gorder.map(g => { const c = by[k].filter(r => r.g === g).length; return c ? `<i style="flex:${c};background:${col(g)}" title="${g}: ${c}"></i>` : ''; }).join('')}</div></div>`).join('');
+  $('#xl').innerHTML = keys.map(k => `<span>${k}</span>`).join('');
+  $('#legend').innerHTML = gm ? gorder.map(g => `<span><i style="background:${col(g)}"></i>${g} (${list.filter(r => r.g === g).length})</span>`).join('') : '';
+  const sorted = nums ? list.map(r => r.v).sort((a, b) => a - b) : [];
+  $('#st-sum').innerHTML = `<b>${list.length}</b> of ${items.length} ${set === 'tiles' ? 'tiles' : 'cards'} match` + (nums && list.length ? ` · ${m.label}: average <b>${+statMean(sorted).toFixed(2)}</b>, median <b>${sorted[Math.floor(sorted.length / 2)]}</b>, lowest <b>${sorted[0]}</b>, highest <b>${sorted[sorted.length - 1]}</b>` : '') + ` · click a bar to see who is in it`;
+  $('#names').innerHTML = '';
+  $('#chart').onclick = ev => {
+    const c = ev.target.closest('.col'); if (!c) return;
+    document.querySelectorAll('#chart .col').forEach(x => x.classList.toggle('sel', x === c));
+    $('#names').innerHTML = by[c.dataset.k].map(r => `<span style="border-color:${col(r.g)}">${(r.it.names[e] || r.it.id)}</span>`).join('') || '<span>nothing here</span>';
+  };
+}
+function statsOpen(on) {
+  document.body.classList.toggle('stats', on);
+  $('#stbtn').textContent = on ? 'Back to cards' : 'Stats';
+  if (on) { statControls(); statChart(); } else draw();
+}
+$('#stbtn').onclick = () => statsOpen(!document.body.classList.contains('stats'));
+$('#st-ed').onchange = () => { $('#edition').value = $('#st-ed').value; fill(); statControls(); statChart(); };
+$('#st-set').onchange = () => { statControls(); statChart(); };
+$('#stats').addEventListener('input', e => { if (!e.target.matches('#st-ed,#st-set')) statChart(); });
+$('#st-clear').onclick = () => { document.querySelectorAll('#st-chips input').forEach(c => c.checked = false); ['#st-lo', '#st-hi', '#st-q'].forEach(i => $(i).value = ''); statChart(); };
+
 load();
 </script></body></html>

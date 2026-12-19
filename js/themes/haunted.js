@@ -23,7 +23,7 @@
       buildHoliday: ['Grave sale', 'Buy any number of tiles this round.'],
       openHoliday: ['All Hallows', 'No Dread requirements this round. Anyone may attend.'],
     },
-    factions: { A: ['Risen', '🦇'], B: ['Restless', '👻'] },
+    factions: { A: ['Risen', '🦇'], B: ['Restless', '👻'], C: ['Twilight', '🌓'] },
     roles: {
       steward: ['Majordomo', '💀'], keeper: ['Crone', '🧹'], aideA: ['Embalmer', '⚱️'], aideB: ['Medium', '🔮'],
       runner: ['Ghoul Porter', '🧟'], deputy: ['Revenant', '⚔️'],

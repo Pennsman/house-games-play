@@ -205,7 +205,7 @@ img.art { position:absolute; inset:0; width:100%; height:100%; object-fit:cover;
 /* People: the whole 2:3 portrait is the card. */
 .guest { width:166px; aspect-ratio:2/3; color:#f5f0fc; }
 .guest > img.art, .guest > .glyph { border-radius:10px; }
-.guest.fA { --frame:var(--fa); } .guest.fB { --frame:var(--fb); }
+.guest.fA { --frame:var(--fa); } .guest.fB { --frame:var(--fb); } .guest.fC { --frame:color-mix(in srgb,var(--fa),var(--fb)); }
 .guest.tier2 { --frame:#d9a520; }
 /* Rarity: card frame and name tag. */
 .r1 { --rare:#c4c4cc; } .r2 { --rare:#62c46d; } .r3 { --rare:#57a5f5; } .r4 { --rare:#bd7cf0; } .r5 { --rare:#f5a83a; } .r6 { --rare:#ff5f7c; }
@@ -232,7 +232,7 @@ img.art { position:absolute; inset:0; width:100%; height:100%; object-fit:cover;
   background:rgba(10,8,16,.82); border:1px solid color-mix(in srgb,var(--gilt) 70%,transparent); box-shadow:0 2px 5px #0009; }
 .corner span .ic { width:15px; height:15px; margin:0; }
 .corner span.side { color:#fff; background:var(--frame,var(--card)); }
-.guest.fA .corner span.side { background:var(--fa); } .guest.fB .corner span.side { background:var(--fb); }
+.guest.fC .corner span.side { background:#fff; box-shadow:0 0 0 2px #3a3346; } .guest.fA .corner span.side { background:var(--fa); } .guest.fB .corner span.side { background:var(--fb); }
 .corner span.miss { background:#7a2435; border:2px solid #ff8496; color:#fff; }
 .zoom { position:absolute; top:7px; right:7px; z-index:2; width:28px; height:28px; padding:0; border-radius:50%; background:rgba(10,8,16,.7); color:#fff; border-color:rgba(255,255,255,.28); opacity:.75; }
 .zoom .ic { width:14px; height:14px; }

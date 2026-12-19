@@ -63,7 +63,7 @@
   // Trials games may ask fewer of a faction on some tiles (def.trials).
   // An edition may also file a tile under another kind (`tileCats`, e.g. the Missing Patrol is a battle in Hearth & Hero).
   const tileInst = (s, def) => {
-    const o = Object.assign({}, s.trials && def.trials, s.tileCats && s.tileCats[def.id] ? { cat: s.tileCats[def.id] } : null,
+    const o = Object.assign({}, !s.ladder && def.legacy, s.trials && def.trials, s.tileCats && s.tileCats[def.id] ? { cat: s.tileCats[def.id] } : null,
       s.tileGuests && s.tileGuests[def.id] ? { guests: s.tileGuests[def.id] } : null);
     return { uid: ++s.uid, def: Object.keys(o).length ? Object.assign({}, def, o) : def, flipped: false };
   };
@@ -84,7 +84,7 @@
 
     s.players = players.map(({ name, ai }) => {
       const p = {
-        name, ai: !!ai, ladder, trials, money: 100, pips: 0, turns: 0, discard: [], favours: [], dismissals: 0,
+        name, ai: !!ai, ladder, trials, money: 100, pips: 0, turns: 0, discard: [], burned: [], favours: [], dismissals: 0,
         hand: C.FAMILY.map(g => card(s, g)).concat(starters.splice(0, 2)),
         staff: ['steward', 'keeper', 'aideA', 'aideB', 'runner'].map(role => ({ uid: ++s.uid, role, zone: 'ready' })),
         tiles: C.START_TILES.map(d => tileInst(s, d)),
@@ -105,7 +105,7 @@
     };
     s.patrons = C.PATRONS.map(g => card(s, g));
 
-    const all = C.MARKET_TILES.flatMap(d => Array.from({ length: d.copies }, () => tileInst(s, d)));
+    const all = C.MARKET_TILES.filter(d => !d.only || ladder).flatMap(d => Array.from({ length: d.copies }, () => tileInst(s, d)));
     const early = shuffle(s, all.filter(t => t.def.level <= 3 && t.def.cat !== 'relic'));
     s.market = early.splice(0, 6);
     s.bag = shuffle(s, early.concat(all.filter(t => !(t.def.level <= 3 && t.def.cat !== 'relic'))));
@@ -256,7 +256,7 @@
   }
 
   function score(p) {
-    const all = p.hand.concat(p.discard);
+    const all = p.hand.concat(p.discard, p.burned || []);
     const r = {
       tiles: p.tiles.reduce((n, t) => n + face(t).vp, 0),
       guests: all.reduce((n, g) => n + g.vp, 0),
@@ -281,7 +281,7 @@
       // A hero who works as a servant stands in for one job of that kind on the tile.
       if (g.serves) { const k = jobs.findIndex(j => j.job === 'tile' && j.role === g.serves); if (k >= 0) jobs.splice(k, 1); }
       if (g.escort) jobs.push({ role: g.escort, job: g.uid });
-      if (g.service) jobs.push({ role: g.aide || (g.faction === 'A' ? 'aideA' : 'aideB'), job: g.uid });
+      if (g.service) jobs.push({ role: g.aide || (g.faction === 'B' ? 'aideB' : 'aideA'), job: g.uid });
     }
     const assign = [];
     const take = role => {
@@ -308,7 +308,7 @@
   function matches(slot, g) {
     if (slot === 'any') return true;
     if (slot === 'family') return g.tier === 0 && !g.patron;
-    return g.faction === slot;
+    return g.faction === slot || g.faction === 'C';   // the hybrid faction counts as both
   }
   // Can this exact set of guests fill the slots?
   function fits(slots, guests) {
@@ -410,7 +410,7 @@
     }
     // Match-making bonus: your heir beside a prestige guest (or patron) of the other faction.
     for (const h of guests) {
-      if (h.match && guests.some(g => (g.tier === 2 || g.patron) && g.faction !== h.faction)) r.bonus += h.match;
+      if (h.match && guests.some(g => (g.tier === 2 || g.patron) && (g.faction !== h.faction || g.faction === 'C'))) r.bonus += h.match;
     }
     if (tile.def.cat === 'land' && hasPerk(p, 'barn')) r.bonus += 1;
     return r;
@@ -496,7 +496,7 @@
     c.roll = roll;
     c.assign.forEach(a => { a.staff.zone = 'used'; });
     const invited = applyRewards(s, p, r, hires);
-    c.guests.forEach(g => { p.discard.push(p.hand.splice(p.hand.indexOf(g), 1)[0]); });
+    c.guests.forEach(g => { (g.burn ? p.burned : p.discard).push(p.hand.splice(p.hand.indexOf(g), 1)[0]); });
     if (!roll || roll.ok) c.tile.flipped = !!c.tile.def.back;
     s.phase = 'buy';
     log(s, 'host', { player: s.current, tile: c.tile.def.id, guests: c.guests.map(g => g.id), rewards: r, invited, roll });

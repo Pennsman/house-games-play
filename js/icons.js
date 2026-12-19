@@ -60,6 +60,8 @@
     hire: C(9, 7, 4.5) + P('M1.500 21c0-4.5 3.4-8 7.5-8s7.500 3.500 7.500 8z') + L('M19 8v7M15.500 11.500h7', 2.4),
     person: C(12, 7, 4.8) + P('M3.500 22c0-5 3.8-8.700 8.500-8.700s8.500 3.700 8.500 8.700z'),
     house: P('M12 2l11 9.500h-3V22h-6v-6h-4v6H4V11.500H1z'),
+    // A card with an X: the card is discarded for good once it has been used.
+    burn: L('M6 2.500h12A1.500 1.500 0 0 1 19.500 4v16a1.500 1.500 0 0 1-1.500 1.500H6A1.500 1.500 0 0 1 4.500 20V4A1.500 1.500 0 0 1 6 2.500z', 1.800) + '<path d="M8.500 8.500l7 7M15.500 8.500l-7 7" fill="none" stroke="#e0475a" stroke-width="2.400" stroke-linecap="round"/>',
     cards: P('M9 2.500l11 2a1.5 1.5 0 0 1 1.2 1.8l-2.4 13a1.5 1.5 0 0 1-1.8 1.2l-.6-.1V8.500a2.5 2.5 0 0 0-2.500-2.500H8.300l.4-2.300A1.5 1.5 0 0 1 9 2.500zM4 8h9a1.5 1.5 0 0 1 1.5 1.5v11A1.500 1.500 0 0 1 13 22H4a1.5 1.5 0 0 1-1.5-1.5v-11A1.500 1.500 0 0 1 4 8z'),
     flip: P('M12 6v3l4-4-4-4v3c-4.420 0-8 3.580-8 8 0 1.570.460 3.030 1.240 4.260L6.700 14.800A5.870 5.870 0 0 1 6 12c0-3.310 2.690-6 6-6zm6.760 1.740L17.300 9.200c.440.840.700 1.790.700 2.800 0 3.310-2.690 6-6 6v-3l-4 4 4 4v-3c4.420 0 8-3.580 8-8 0-1.570-.460-3.030-1.240-4.260z'),
     die: '<rect x="3" y="3" width="18" height="18" rx="4.500" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="8.500" cy="8.500" r="1.700"/><circle cx="15.500" cy="8.500" r="1.700"/><circle cx="12" cy="12" r="1.700"/><circle cx="8.500" cy="15.500" r="1.700"/><circle cx="15.500" cy="15.500" r="1.700"/>',
@@ -72,15 +74,22 @@
     check: L('M4 12.500l5 5L20 6.500', 3.4),
   };
 
+  // The hybrid faction (counts as both): the top-left half of the first faction's shape in orange,
+  // the bottom-right half of the second's in blue.
+  const half = (a, b) => '<defs><clipPath id="hyTL"><path d="M0 0H24L0 24z"/></clipPath><clipPath id="hyBR"><path d="M24 24H0L24 0z"/></clipPath></defs>'
+    + `<g clip-path="url(#hyTL)" fill="#f28c28">${SHAPES[a]}</g><g clip-path="url(#hyBR)" fill="#4f8fe8">${SHAPES[b]}</g>`;
+  SHAPES.hybrid = half('sword', 'spark');
+  SHAPES.hybridH = half('bat', 'ghost');
+
   // Which shape each edition uses for its crew, factions, tile kinds and money words.
   const EDITIONS = {
     haunted: {
-      rep: 'dread', courtship: 'bloodmoon', A: 'bat', B: 'ghost',
+      rep: 'dread', courtship: 'bloodmoon', A: 'bat', B: 'ghost', C: 'hybridH',
       steward: 'bell', keeper: 'broom', aideA: 'urn', aideB: 'orb', runner: 'trunk', deputy: 'swords',
       hall: 'candle', craft: 'key', land: 'deadtree', grand: 'moon', sport: 'paw', relic: 'obelisk',
     },
     fantasy: {
-      rep: 'laurel', courtship: 'crown', A: 'sword', B: 'spark',
+      rep: 'laurel', courtship: 'crown', A: 'sword', B: 'spark', C: 'hybrid',
       steward: 'key', keeper: 'pot', aideA: 'hammer', aideB: 'scroll', runner: 'pack', deputy: 'toolbox',
       hall: 'compass', craft: 'crane', land: 'houses', grand: 'shield', sport: 'pick', relic: 'star',
     },

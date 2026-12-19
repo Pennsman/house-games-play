@@ -19,12 +19,12 @@
 
   const MARKET_TILES = [
     // Large gatherings
-    tile('hall1', 'hall', 1, ['any', 'any', 'any'], ['steward'], side(2, { invite: 1, rep: 1 }), side(3, { invite: 2 }), { mod: -100 }),
-    tile('hall2', 'hall', 1, ['A', 'A', 'B'], ['keeper'], side(2, { invite: 1, rep: 1 }), side(4, { invite: 1, rep: 2 })),
-    tile('hall3', 'hall', 2, ['B', 'B', 'A'], ['keeper'], side(2, { invite: 2 }), side(4, { invite: 2, rep: 1 })),
-    tile('hall4', 'hall', 2, ['any', 'any', 'any', 'any'], ['steward'], side(3, { invite: 1, money: 100 }), side(5, { noble: 1, money: 100 })),
-    tile('hall5', 'hall', 3, ['any', 'any', 'any', 'any'], ['steward', 'keeper'], side(3, { noble: 1, rep: 2 }), side(6, { noble: 1, rep: 3 }), { mod: 100 }),
-    tile('hall6', 'hall', 4, ['A', 'A', 'B', 'B', 'any'], ['steward', 'keeper'], side(5, { noble: 1, rep: 3 }), side(9, { noble: 1, rep: 4 }), { mod: 100 }),
+    tile('hall1', 'hall', 1, ['any', 'any', 'any'], ['steward'], side(-1, { invite: 1 }), side(3, { invite: 2 }), { mod: -100, legacy: { front: side(2, { invite: 1, rep: 1 }), back: side(3, { invite: 2 }) } }),
+    tile('hall2', 'hall', 1, ['A', 'A', 'B'], ['keeper'], side(-1, { invite: 1 }), side(4, { invite: 2 }), { legacy: { front: side(2, { invite: 1, rep: 1 }), back: side(4, { invite: 1, rep: 2 }) } }),
+    tile('hall3', 'hall', 2, ['B', 'B', 'A'], ['keeper'], side(-2, { invite: 2 }), side(5, { invite: 2, rep: 1 }), { legacy: { front: side(2, { invite: 2 }), back: side(4, { invite: 2, rep: 1 }) } }),
+    tile('hall4', 'hall', 2, ['any', 'any', 'any', 'any'], ['steward'], side(-1, { invite: 1, money: 100 }), side(6, { noble: 1, money: 100 }), { legacy: { front: side(3, { invite: 1, money: 100 }), back: side(5, { noble: 1, money: 100 }) } }),
+    tile('hall5', 'hall', 3, ['any', 'any', 'any', 'any'], ['steward', 'keeper'], side(-2, { noble: 1 }), side(7, { noble: 1, rep: 1 }), { mod: 100, legacy: { front: side(3, { noble: 1, rep: 2 }), back: side(6, { noble: 1, rep: 3 }) } }),
+    tile('hall6', 'hall', 4, ['A', 'A', 'B', 'B', 'any'], ['steward', 'keeper'], side(-3, { noble: 1, rep: 1 }), side(10, { noble: 1, rep: 2 }), { mod: 100, legacy: { front: side(5, { noble: 1, rep: 3 }), back: side(9, { noble: 1, rep: 4 }) } }),
     // Lands: invitations and dismissals
     tile('land1', 'land', 1, ['any', 'any'], [], side(1, { invite: 1 }), side(2, { invite: 1, dismiss: 1 }), { mod: -100, copies: 2 }),
     tile('land2', 'land', 1, ['A', 'any'], ['runner'], side(1, { invite: 1, money: 100 }), side(3, { invite: 1, money: 100 })),
@@ -45,6 +45,36 @@
     tile('sport3', 'sport', 2, ['any', 'any', 'any'], ['runner'], side(2, { money: 400, rep: 1 }), side(3, { money: 500, rep: 1 })),
     tile('sport4', 'sport', 3, ['A', 'any', 'any'], ['runner', 'keeper'], side(3, { money: 500 }), side(5, { money: 600, rep: 1 })),
     tile('sport5', 'sport', 4, ['A', 'B', 'any', 'any'], ['runner', 'steward'], side(4, { money: 700 }), side(7, { money: 800, rep: 1 }), { mod: 100 }),
+    // Hearth & Hero only: quests (hall) start in the red and pay off in heroes and VP, delves (sport) pay coin, battles (grand) pay renown.
+    // Levels run up to 12.
+    tile('hall7', 'hall', 3, ['B', 'any'], ['keeper'], side(-1, { invite: 1 }), side(5, { invite: 2 }), { only: 'ladder' }),
+    tile('hall8', 'hall', 5, ['A', 'B', 'any'], ['steward'], side(-2, { noble: 1 }), side(8, { noble: 1, invite: 1 }), { only: 'ladder', mod: 100 }),
+    tile('hall9', 'hall', 6, ['any', 'any', 'any', 'any'], ['steward', 'keeper'], side(-3, { noble: 1 }), side(10, { noble: 2 }), { only: 'ladder', mod: 100 }),
+    tile('hall10', 'hall', 7, ['A', 'B', 'any', 'any'], ['steward', 'runner'], side(-3, { noble: 1, rep: 1 }), side(12, { noble: 2 }), { only: 'ladder', mod: 200 }),
+    tile('hall11', 'hall', 8, ['any', 'any', 'any', 'any'], ['steward', 'keeper'], side(-4, { noble: 2 }), side(14, { noble: 2, rep: 1 }), { only: 'ladder', mod: 200 }),
+    tile('hall12', 'hall', 9, ['A', 'A', 'B', 'B'], ['steward', 'keeper'], side(-4, { noble: 2 }), side(16, { noble: 2, rep: 2 }), { only: 'ladder', mod: 200 }),
+    tile('hall13', 'hall', 10, ['any', 'any', 'any', 'any', 'any'], ['steward', 'keeper', 'runner'], side(-5, { noble: 2 }), side(19, { noble: 3 }), { only: 'ladder', mod: 300 }),
+    tile('hall14', 'hall', 11, ['A', 'A', 'B', 'B', 'any'], ['steward', 'keeper', 'runner'], side(-5, { noble: 2, rep: 1 }), side(22, { noble: 3, rep: 1 }), { only: 'ladder', mod: 300 }),
+    tile('hall15', 'hall', 12, ['any', 'any', 'any', 'any', 'any'], ['steward', 'keeper', 'runner'], side(-6, { noble: 3 }), side(26, { noble: 3, rep: 2 }), { only: 'ladder', mod: 300 }),
+    tile('sport6', 'sport', 2, ['A', 'any'], ['runner'], side(1, { money: 400 }), side(2, { money: 500 }), { only: 'ladder' }),
+    tile('sport7', 'sport', 4, ['any', 'any', 'any'], ['runner'], side(2, { money: 600 }), side(4, { money: 800 }), { only: 'ladder', mod: 100 }),
+    tile('sport8', 'sport', 5, ['A', 'any', 'any'], ['runner', 'keeper'], side(3, { money: 700 }), side(6, { money: 1000 }), { only: 'ladder', mod: 100 }),
+    tile('sport9', 'sport', 6, ['B', 'any', 'any'], ['runner', 'steward'], side(3, { money: 800 }), side(6, { money: 1100, rep: 1 }), { only: 'ladder', mod: 200 }),
+    tile('sport10', 'sport', 7, ['A', 'B', 'any', 'any'], ['runner', 'keeper'], side(4, { money: 900 }), side(8, { money: 1200, rep: 1 }), { only: 'ladder', mod: 200 }),
+    tile('sport11', 'sport', 8, ['any', 'any', 'any', 'any'], ['runner', 'steward'], side(4, { money: 1000 }), side(9, { money: 1400 }), { only: 'ladder', mod: 200 }),
+    tile('sport12', 'sport', 9, ['A', 'B', 'any', 'any'], ['runner', 'steward', 'keeper'], side(5, { money: 1100 }), side(10, { money: 1600, rep: 1 }), { only: 'ladder', mod: 300 }),
+    tile('sport13', 'sport', 10, ['any', 'any', 'any', 'any', 'any'], ['runner', 'steward', 'keeper'], side(5, { money: 1200 }), side(11, { money: 1800, rep: 1 }), { only: 'ladder', mod: 300 }),
+    tile('sport14', 'sport', 11, ['A', 'B', 'any', 'any', 'any'], ['runner', 'steward', 'keeper'], side(6, { money: 1300 }), side(13, { money: 2000, rep: 1 }), { only: 'ladder', mod: 300 }),
+    tile('sport15', 'sport', 12, ['any', 'any', 'any', 'any', 'any'], ['runner', 'steward', 'keeper'], side(6, { money: 1500 }), side(15, { money: 2400, rep: 2 }), { only: 'ladder', mod: 300 }),
+    tile('grand7', 'grand', 3, ['A', 'any'], ['steward'], side(2, { rep: 2 }), side(4, { rep: 3 }), { only: 'ladder' }),
+    tile('grand8', 'grand', 4, ['A', 'any', 'any'], ['steward', 'keeper'], side(3, { rep: 3 }), side(6, { rep: 4 }), { only: 'ladder', mod: 100 }),
+    tile('grand9', 'grand', 6, ['A', 'B', 'any', 'any'], ['steward', 'keeper'], side(4, { rep: 4 }), side(9, { rep: 5 }), { only: 'ladder', mod: 200 }),
+    tile('grand10', 'grand', 7, ['A', 'A', 'any', 'any'], ['steward', 'keeper'], side(5, { rep: 4 }), side(11, { rep: 5 }), { only: 'ladder', mod: 200 }),
+    tile('grand11', 'grand', 8, ['A', 'B', 'any', 'any'], ['steward', 'keeper'], side(5, { rep: 5 }), side(12, { rep: 6 }), { only: 'ladder', mod: 200 }),
+    tile('grand12', 'grand', 9, ['any', 'any', 'any', 'any'], ['steward', 'keeper', 'runner'], side(6, { rep: 5 }), side(14, { rep: 6 }), { only: 'ladder', mod: 300 }),
+    tile('grand13', 'grand', 10, ['A', 'A', 'B', 'any', 'any'], ['steward', 'keeper', 'runner'], side(7, { rep: 6 }), side(16, { rep: 7 }), { only: 'ladder', mod: 300 }),
+    tile('grand14', 'grand', 11, ['A', 'B', 'any', 'any', 'any'], ['steward', 'keeper', 'runner'], side(8, { rep: 6 }), side(18, { rep: 7 }), { only: 'ladder', mod: 300 }),
+    tile('grand15', 'grand', 12, ['any', 'any', 'any', 'any', 'any'], ['steward', 'keeper', 'runner'], side(9, { rep: 7 }), side(22, { rep: 8 }), { only: 'ladder', mod: 300 }),
     // Permanent improvements (never hosted)
     tile('deputy', 'craft', 1, [], [], side(2), null, { perk: 'deputy', mod: 100 }),
     tile('quarters', 'craft', 1, [], [], side(2), null, { perk: 'quarters', mod: 100 }),
@@ -225,8 +255,8 @@
     { id: 'o_noble3', vp: 5, text: 'Hold 3 noble guests', test: p => cards(p).filter(g => g.tier === 2).length >= 3 },
     { id: 'o_noble6', vp: 11, text: 'Hold 6 noble guests', test: p => cards(p).filter(g => g.tier === 2).length >= 6 },
     { id: 'o_clean', vp: 6, text: 'Hold no guest with negative VP', test: p => cards(p).every(g => g.vp >= 0) },
-    { id: 'o_A', vp: 6, text: 'Hold 7 {A} cards', test: p => cards(p).filter(g => g.faction === 'A').length >= 7 },
-    { id: 'o_B', vp: 6, text: 'Hold 7 {B} cards', test: p => cards(p).filter(g => g.faction === 'B').length >= 7 },
+    { id: 'o_A', vp: 6, text: 'Hold 7 {A} cards', test: p => cards(p).filter(g => g.faction === 'A' || g.faction === 'C').length >= 7 },
+    { id: 'o_B', vp: 6, text: 'Hold 7 {B} cards', test: p => cards(p).filter(g => g.faction === 'B' || g.faction === 'C').length >= 7 },
     { id: 'o_staff7', vp: 5, text: 'Employ 7 servants', test: p => p.staff.length >= 7 },
     { id: 'o_staff9', vp: 9, text: 'Employ 9 servants', test: p => p.staff.length >= 9 },
     { id: 'o_each', vp: 8, text: 'Own a tile of every hosting category', test: p => ['hall', 'land', 'grand', 'sport'].every(c => count(p, t => t.def.cat === c) >= 2) },
@@ -271,7 +301,7 @@
     const rnd = hash(g.id), r = g.rarity || 1, out = {};
     APT.forEach(k => {
       let n = 0;
-      if (rnd() < Math.min(0.95, WEIGHT[g.faction][k] * (0.55 + 0.09 * r))) {
+      if (rnd() < Math.min(0.95, (WEIGHT[g.faction] || WEIGHT.A)[k] * (0.55 + 0.09 * r))) {
         n = 1 + (rnd() < 0.3 + 0.07 * r ? 1 : 0) + (rnd() < 0.08 + 0.06 * r ? 1 : 0);
       }
       if (g.at && AT_CAT[g.at.cat] === k) n = Math.max(n, 2);
