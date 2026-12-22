@@ -135,7 +135,7 @@
       xA32: ['Sword of the Monsoon', '🌧️'],
       xA33: ['Griffon Marshal', '🦅'],
       xA34: ['Titanbone Breaker', '🦴'],
-      xA35: ['The Sun Queenâ€™s Shield', '☀️'],
+      xA35: ['The Sun Queen’s Shield', '☀️'],
       xA36: ['Thousand Duel Saint', '🌸'],
       xA37: ['Dread Hunter Vaska', '🌙'],
       xA39: ['The Tidebreaker', '🌊'],

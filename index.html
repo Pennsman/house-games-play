@@ -2,16 +2,26 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0c0914">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="House Games">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon-192.png">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
   <title>House Games</title>
   <meta name="claude:search" content="A household-building card game in two editions, Hollow Manor (haunted) and Hearth &amp; Hero (fantasy town). Pick tiles, invite guests and use your servants to earn coin and reputation over 16 rounds, against computer rivals or other players at the same screen. Painted card art.">
   <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/polish.css">
+  <link rel="stylesheet" href="css/mobile.css">
 </head>
 <body>
   <main id="app"></main>
   <!-- Plain scripts so the game opens by double-clicking this file. -->
   <script src="js/overrides.js"></script>
-  <script>window.ArtPacks = {};</script>
+  <script>window.ArtExt = 'webp';</script>
   <script src="js/content.js"></script>
   <script src="js/engine.js"></script>
   <script src="js/ai.js"></script>
@@ -19,6 +29,8 @@
   <script src="js/themes/fantasy.js"></script>
   <script src="js/themes/trials.js"></script>
   <script src="js/icons.js"></script>
+  <script src="js/fx.js"></script>
   <script src="js/ui.js"></script>
+  <script>if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(() => {});</script>
 </body>
 </html>

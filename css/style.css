@@ -344,43 +344,6 @@ details .hand { padding-top:4px; }
   .sky i { display:none; }
 }
 
-/* ---------- small screens ---------- */
-@media (max-width:1400px) { .tools button span { display:none; } }
-@media (max-width:480px) { .tile, .guest { width:calc(50% - 7px); } .houses { grid-template-columns:repeat(2,1fr); } }
-
-/* Phones: the art needs the room, so the chrome shrinks and only a live choice stays pinned. */
-@media (max-width:600px) {
-  #app { padding:8px; }
-  .hostbar { padding:6px 8px; gap:5px; font-size:12.5px; }
-  .hostbar.active { max-height:30vh; overflow:auto; }
-  .hostbar > small { display:none; }
-  .hostbar button { padding:5px 9px; }
-  .hud { gap:5px; padding:5px; }
-  .counter { min-width:0; flex:1; gap:5px; padding:3px 5px; } .counter b { font-size:15px; }
-  .counter .ic.big { width:21px; height:21px; }
-  .counter small { white-space:normal; line-height:1.1; font-size:10px; }
-  .pips i { width:8px; height:8px; }
-  .crew { order:5; flex:none; width:100%; flex-wrap:nowrap; overflow-x:auto; gap:6px; }
-  .zone > div { flex-wrap:nowrap; min-height:0; }
-  .servant { width:52px; } .servant em { max-width:50px; font-size:9px; }
-  .borrow small { display:none; }
-  .steps li:not(.now) { font-size:0; padding:2px 9px 2px 11px; } .steps li:not(.now)::before { font-size:11px; content:counter(step); }
-  .rivals { flex-wrap:nowrap; overflow-x:auto; padding-bottom:4px; }
-  .rival { flex:none; max-width:82%; gap:7px; }
-  .top { gap:8px; } .top h1 { font-size:22px; } .vignette { width:72px; height:48px; }
-  /* The status bar stays pinned; the choice in hand sits just under it. */
-  .dock { display:contents; }
-  .hud { position:sticky; top:0; z-index:6; margin-bottom:6px; background:linear-gradient(180deg,var(--panel),var(--panel2)); }
-  .hud .court { flex:1 1 100%; font-size:12px; } .hud .court .event { display:none; }
-  .hud .menubtn span { display:none; }
-  .hostbar { margin-bottom:8px; background:linear-gradient(180deg,var(--panel),var(--panel2)); }
-  .hostbar.active { position:sticky; top:calc(var(--hudh, 90px) + 4px); z-index:5; }
-  .track { gap:2px; padding:0; } .track i, .track i.now { width:17px; height:17px; font-size:10px; } .track i .ic { width:11px; height:11px; }
-  .counter > span small { text-align:left; }
-  .tile .info { padding-left:8px; padding-right:8px; }
-  .tile header { font-size:12.5px; } .emblem { width:27px; height:27px; } .emblem .ic { width:15px; height:15px; }
-  .plaque { padding:24px 6px 7px; } .plaque header { font-size:13px; } .guest p { font-size:11.5px; }
-}
 .guest p .at { display:block; margin-top:2px; padding:1px 4px; border-radius:4px; background:color-mix(in srgb,var(--gilt) 18%,transparent); }
 
 /* Trials edition: aptitude icons, dice */

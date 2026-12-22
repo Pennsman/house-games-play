@@ -2,7 +2,10 @@
 (function () {
   const E = window.Engine, C = window.Content, AI = window.AI;
   const app = document.getElementById('app');
+  const FX = window.FX;
   const SAVE = 'housegames.save.v1';
+  // The phone layout: one pane at a time, chosen from the bar at the bottom. Matches css/mobile.css.
+  const phone = () => window.matchMedia('(max-width:760px), (max-height:500px) and (pointer:coarse)').matches;
 
   // Words a theme may override.
   const DEFAULTS = { guest: 'guest', guests: 'guests', verb: 'held', party: 'with', servants: 'Servants', objectives: 'Ambitions', tiles: 'Your tiles' };
@@ -13,6 +16,11 @@
   const fresh = () => ({ tile: null, guests: [], picks: {} });
   let ui = fresh();
   let lastFocus = '';
+  let tab = 'tiles';     // the pane a phone shows
+  let tabFor = '';       // the step that last chose it, so a tap on the bar is not overridden
+  let lastTab = '';
+  let celebrated = false;
+  const scrolls = {};
   let timer = null;
   const setup = { theme: 'haunted', opponents: 2, humans: 1, houses: ['vampire', 'mummy', 'ghost', 'werewolf'] };
 
@@ -32,7 +40,7 @@
   const fetching = new Set();
   function artSrc(id, theme = T) {
     const style = artStyle(theme)[0], packs = window.ArtPacks;
-    if (!packs) return `art/game/${baseId(theme)}/${style}/${id}.jpg`;
+    if (!packs) return `art/game/${baseId(theme)}/${style}/${id}.${window.ArtExt || 'jpg'}`;
     const key = `${baseId(theme)}/${style}`;
     if (packs[key]) return packs[key][id] || '';
     if (!fetching.has(key)) {
@@ -194,7 +202,7 @@
       const next = back !== null ? `<small class="next">Improves to ${effects(d.back, { level: d.level }) || 'the other side'}</small>` : '';
       body = `${E.done(t) ? '' : needs(d, marks)}<p class="gain">${effects(f, { level: d.level }) || '—'}</p>${next}`;
     }
-    return `<div class="tile c-${d.cat} ${t.flipped ? 'flipped' : ''} ${cls}" data-tile="${t.uid}" ${action}>
+    return `<div class="tile c-${d.cat} ${t.flipped ? 'flipped' : ''} ${cls}" data-tile="${t.uid}" data-key="t${t.uid}" ${action}>
       <div class="scene"><span class="glyph">${tic(d.cat)}</span>${art(sideArt(t), '', T, tileArt(d.id))}
         <b class="lvl" title="${trials() && !d.perk && d.cat !== 'relic' ? `Heroes must roll ${d.level} hit${d.level > 1 ? 's' : ''} (4-6)` : `${T.words.rep} level needed`}">${d.level}${trials() && !d.perk && d.cat !== 'relic' ? ic('die', 'tiny') : ''}</b>${flipBtn(t, d)}
         <header><span class="emblem" title="${T.categories[d.cat][0]}">${tic(d.cat)}</span><span>${esc(tileName(d))}</span></header></div>
@@ -249,7 +257,7 @@
     // Servants the hero needs go in front of the payout: "icon: payout".
     const need = [...new Set([g.service ? role : null, g.escort].filter(Boolean))];   // never the same icon twice
     const reqs = need.length ? `<span class="reqs">${need.map(r => `<span class="${gap(r)}" title="Needs: ${roleName(r)}">${tic(r)}</span>`).join('')}</span>: ` : '';
-    return `<div class="guest tier${g.tier} f${g.faction} ${g.rarity ? `r${g.rarity}` : ''} ${cls}" data-guest="${g.uid || ''}" ${action}>
+    return `<div class="guest tier${g.tier} f${g.faction} ${g.rarity ? `r${g.rarity}` : ''} ${cls}" data-guest="${g.uid || ''}" ${g.uid ? `data-key="g${g.uid}"` : ''} ${action}>
       <span class="glyph">${icon}</span>${art(artId(g, house), 'portrait')}
       <div class="corner"><span class="side" title="${T.factions[g.faction][0]}">${tic(g.faction)}</span>
       </div>${trials() ? aptCol(g) : ''}
@@ -278,6 +286,7 @@
     const lv = E.level(p), top = lv >= E.MAX_LEVEL, cost = top ? lv : lv + 1, into = top ? cost : p.pips - E.pipsFor(lv);
     return `<div class="hud">
       ${roundInfo()}
+      <button class="roundchip" data-act="calendar" aria-label="Round ${S.round} of 16: see the calendar"><b>${S.round}</b><small>of 16</small></button>
       <div class="counter gold" id="hud-money">${ic('coin', 'big')}<span><b>${p.money}</b><small>coin</small></span></div>
       <div class="counter fame" id="hud-rep">${tic('rep', 'big rep')}<span><b>${lv}</b><span class="pips">${Array.from({ length: cost }, (_, i) => `<i class="${i < into ? 'on' : ''}"></i>`).join('')}</span>
         <small>${top ? 'highest' : `${cost - into} to level ${lv + 1}`}</small></span></div>
@@ -327,7 +336,7 @@
 
   // ---------- screens ----------
   function drawSetup() {
-    document.body.className = `theme-${baseId(window.Themes[setup.theme])} theme-${setup.theme}`;
+    document.body.className = `theme-${baseId(window.Themes[setup.theme])} theme-${setup.theme} in-setup`;
     const themes = Object.values(window.Themes).map(t => `
       <button class="edition e-${t.id} ${setup.theme === t.id ? 'on' : ''}" data-act="pickTheme" data-id="${t.id}">
         <span class="cover">${art('cover', '', themeFor(t.id))}<h2>${t.title}</h2></span>
@@ -348,8 +357,11 @@
       <div class="options">${artPick}
       <div class="row">Players at this screen <span class="seg">${seg('humans', [1, 2, 3, 4], setup.humans)}</span></div>
       <div class="row">Computer rivals <span class="seg">${seg('opponents', [0, 1, 2, 3].filter(n => setup.humans + n <= 4), setup.opponents)}</span></div></div>
-      <div class="row"><button class="primary big" data-act="start">New game</button>
-      ${hasSave() ? '<button class="big" data-act="resume">Continue saved game</button>' : ''}</div></section>`;
+      <div class="row startbar">${hasSave() ? '<button class="primary big" data-act="resume">Continue</button><button class="big" data-act="askStart">New game</button>' : '<button class="primary big" data-act="start">New game</button>'}
+      <button class="gear" data-act="menu" aria-label="Settings">${ic('gears')}</button></div></section>`;
+    // Phones swipe through the editions: keep the chosen one in the middle.
+    const on = app.querySelector('.edition.on');
+    if (on) on.parentNode.scrollLeft = on.offsetLeft - (on.parentNode.clientWidth - on.offsetWidth) / 2;
   }
 
   // Theme text that names the standing word gets the icon instead.
@@ -427,9 +439,9 @@
     const t = p.tiles.find(x => x.uid === ui.tile);
     if (!t) {
       const open = p.tiles.filter(x => !x.def.perk && x.def.cat !== 'relic' && !E.done(x) && !E.blockers(S, p, x).length).length;
-      return `<div class="hostbar ${open ? '' : 'active'}">${steps(0)}
-        <span>${open ? `<b>${open}</b> of your tiles can be used now. Pick one, or:` : `<b>Nothing can be used right now.</b> ${T.words.pass} to bring everyone back.`}</span>
-        ${passButtons()}${borrowButton(p)}<small>${T.words.passHelp}</small></div>`;
+      return `<div class="hostbar idle ${open ? '' : 'active'}">${steps(0)}
+        <span class="note">${open ? `<b>${open}</b> of your tiles can be used now.<span class="desk"> Pick one, or:</span><span class="mob"> Tap one.</span>` : `<b>Nothing can be used right now.</b> ${T.words.pass} to bring everyone back.`}</span>
+        <span class="desk acts">${passButtons()}${borrowButton(p)}</span><button class="mob restbtn ${open ? '' : 'primary pulse'}" data-act="restSheet">${T.words.pass}…</button><small>${T.words.passHelp}</small></div>`;
     }
     const c = E.checkHost(S, t.uid, ui.guests, ui.picks);
     let note;
@@ -467,17 +479,17 @@
       : (need ? `<span class="target">${repIc()} level ${need}</span>` : '');
     const ctx = `<div class="ctx"><span class="kind">${tic(t.def.cat)} <b>${T.categories[t.def.cat][0]}</b></span>
       ${t.def.guests.length ? `<span class="slotsum"><small>${seated.filter(Boolean).length}/${t.def.guests.length} ${T.words.guests}</small>${needs(t.def, { filled: seated })}</span>` : ''}${target}</div>`;
-    return `<div class="hostbar active">${steps(c.ok ? 2 : 1)}<b>${esc(tileName(t.def))}</b>${ctx}<span>${note}</span>
+    return `<div class="hostbar active chosenbar">${steps(c.ok ? 2 : 1)}<span class="mob thumbart">${art(sideArt(t), '', T, tileArt(t.def.id))}</span><b class="tname">${esc(tileName(t.def))}</b>${ctx}<span class="note">${note}</span>
       ${chooser}
-      ${hires ? `<span>Hire: ${hires}</span>` : ''}
-      <button class="primary ${c.ok ? 'pulse' : ''}" data-act="host" ${c.ok ? '' : 'disabled'}>${T.words.host}</button>
-      <button data-act="suggest">Suggest ${T.words.guests}</button>${c.why === 'money' ? borrowButton(p) : ''}
-      <button data-act="cancel">Cancel</button></div>`;
+      ${hires ? `<span class="hires">Hire: ${hires}</span>` : ''}
+      <span class="acts"><button class="primary go ${c.ok ? 'pulse' : ''}" data-act="host" ${c.ok ? '' : 'disabled'}>${T.words.host}</button>
+      <button data-act="suggest">Suggest<span class="desk"> ${T.words.guests}</span></button>${c.why === 'money' ? borrowButton(p) : ''}
+      <button data-act="cancel">Cancel</button></span></div>`;
   }
 
   function buyPanel(p) {
     const can = S.market.some((t, i) => E.canBuy(S, 'market', i)) || S.reserve.some((t, i) => E.canBuy(S, 'reserve', i));
-    return `<div class="hostbar active">${steps(can ? 3 : 4)}<span>${p.dismissals > 0 ? `You may dismiss ${p.dismissals} ${p.dismissals > 1 ? T.words.guests : T.words.guest}: use ${ic('door')} on a card. ` : ''}${can ? `Buy from the ${T.words.market}, or finish.` : S.bought ? 'All done.' : 'Nothing here you can buy.'}</span>
+    return `<div class="hostbar active buying">${steps(can ? 3 : 4)}<span class="note">${p.dismissals > 0 ? `You may dismiss ${p.dismissals} ${p.dismissals > 1 ? T.words.guests : T.words.guest}: use ${ic('door')} on a card. ` : ''}${can ? `Buy from the ${T.words.market}, or finish.` : S.bought ? 'All done.' : 'Nothing here you can buy.'}</span>
       <button class="primary ${can ? '' : 'pulse'}" data-act="end">End turn</button></div>`;
   }
 
@@ -720,14 +732,14 @@
           const hit = pl.m.v >= E.HIT;
           pl.m.el.classList.toggle('hit', hit);
           pl.m.el.classList.toggle('bound', pl.m.v === 1);
-          if (hit) { burst(middle(pl.m.el), 12); ping(order++); }
-          if (pl.m.v === 1) thud();
+          if (hit) { burst(middle(pl.m.el), 12); FX.sfx('ping', order++); FX.buzz(15); }
+          if (pl.m.v === 1) { FX.sfx('thud'); FX.buzz(40); }
           pending--;
         }
         place(pl.m);
       });
       if (pending > 0 && document.getElementById('dicelayer')) requestAnimationFrame(tick);
-      else if (pending <= 0) { rolling.phase = 'landed'; rolling.done = true; setTimeout(draw, 450); }
+      else if (pending <= 0) { rolling.phase = 'landed'; rolling.done = true; setTimeout(() => { if (S && S.lastRoll) FX.sfx(S.lastRoll.ok ? 'host' : 'fail'); draw(); }, 450); }
     };
     requestAnimationFrame(tick);
   }
@@ -742,29 +754,6 @@
     const cx = (area.x0 + area.x1) / 2, cy = (area.y0 + area.y1) / 2;
     launch(redo.map(m => ({ m, ang: Math.atan2(cy - m.y, cx - m.x) + (Math.random() - 0.5) * 2.4, sp: 1100 + Math.random() * 1200 })));
     draw();
-  }
-
-  let audio = null;
-  function thud() {
-    try {
-      audio = audio || new (window.AudioContext || window.webkitAudioContext)();
-      const t = audio.currentTime, o = audio.createOscillator(), g = audio.createGain();
-      o.type = 'triangle'; o.frequency.setValueAtTime(150, t); o.frequency.exponentialRampToValueAtTime(55, t + 0.3);
-      g.gain.setValueAtTime(0.3, t); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.35);
-      o.connect(g); g.connect(audio.destination); o.start(t); o.stop(t + 0.4);
-    } catch (e) { /* no sound */ }
-  }
-  function ping(k = 0) {
-    try {
-      audio = audio || new (window.AudioContext || window.webkitAudioContext)();
-      const t = audio.currentTime, lift = Math.pow(1.0595, Math.min(k, 8) * 2);
-      [880, 1318.5, 1760].forEach((f, i) => {
-        const o = audio.createOscillator(), g = audio.createGain(), at = t + i * 0.07;
-        o.type = 'sine'; o.frequency.value = f * lift;
-        g.gain.setValueAtTime(0.0001, at); g.gain.exponentialRampToValueAtTime(0.2, at + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, at + 0.55);
-        o.connect(g); g.connect(audio.destination); o.start(at); o.stop(at + 0.6);
-      });
-    } catch (e) { /* no sound */ }
   }
 
   function queuePanel() {
@@ -785,12 +774,21 @@
   }
 
   function results() {
-    const cols = [['tiles', 'Tiles'], ['guests', T.words.guests.replace(/^./, c => c.toUpperCase())], ['objectives', T.words.objectives], ['reputation', repIc()], ['servants', T.words.servants], ['money', 'Coin'], ['favours', `${T.words.favour}s`], ['total', 'Total']];
-    const rows = S.results.map(r => `<tr><th>${esc(S.players[r.player].name)}${r.patron ? ic('crown', 'goldink') : ''}</th>${cols.map(([k]) => `<td>${r[k]}</td>`).join('')}</tr>`).join('');
-    const champ = S.players[S.results[0].player];
-    app.innerHTML = `<section class="setup"><div class="banner">${T.houses && champ.house ? art(`${champ.house}-famHead`, 'portrait') : art('cover')}</div><h1>${esc(champ.name)} wins</h1><p>${T.goal}: done.</p>
-      <table><tr><th></th>${cols.map(([, l]) => `<th>${l}</th>`).join('')}</tr>${rows}</table>
-      <div class="row"><button class="primary" data-act="quit">New game</button></div></section>`;
+    const cols = [['tiles', 'Tiles'], ['guests', T.words.guests.replace(/^./, c => c.toUpperCase())], ['objectives', T.words.objectives], ['reputation', repIc()], ['servants', T.words.servants], ['money', 'Coin'], ['favours', `${T.words.favour}s`]];
+    const champ = S.players[S.results[0].player], top = Math.max(1, S.results[0].total);
+    const rows = S.results.map((r, i) => `<li class="${i ? '' : 'champ'}" style="--i:${i};--w:${Math.max(4, Math.round(100 * r.total / top))}%">
+      <b class="place">${i + 1}</b><span class="name">${esc(S.players[r.player].name)}${r.patron ? ic('crown', 'goldink') : ''}</span><strong>${r.total}<small> VP</small></strong><i class="bar"></i>
+      <span class="parts">${cols.map(([k, l]) => `<span><small>${l}</small> ${r[k]}</span>`).join('')}</span></li>`).join('');
+    app.innerHTML = `<section class="setup results"><div class="banner">${T.houses && champ.house ? art(`${champ.house}-famHead`, 'portrait') : art('cover')}</div><h1 class="masthead">${esc(champ.name)} ${champ.name === 'You' ? 'win' : 'wins'}</h1><p class="sub">${T.goal}</p>
+      <ol class="podium">${rows}</ol>
+      <div class="row"><button class="primary big" data-act="quit">New game</button></div></section>`;
+    if (!celebrated) {
+      celebrated = true;
+      clearToasts();
+      window.scrollTo(0, 0);
+      FX.sfx(champ.ai ? 'fail' : 'win');
+      if (!champ.ai) { FX.confetti(); FX.buzz([40, 60, 40, 60, 90]); }
+    }
   }
 
   // Whose board to show: the current human, or the first human while computers play.
@@ -800,17 +798,56 @@
     return Math.max(0, S.players.findIndex(p => !p.ai));
   }
 
+  // Replace the page but keep the pictures already on it, so a redraw never flickers.
+  function paint(html) {
+    const kept = new Map();
+    app.querySelectorAll('img.art').forEach(img => {
+      const key = img.getAttribute('src') + '|' + img.className.replace(' loading', '');
+      if (img.complete && img.naturalWidth) (kept.get(key) || kept.set(key, []).get(key)).push(img);
+    });
+    const next = document.createElement('template');
+    next.innerHTML = html;
+    next.content.querySelectorAll('img.art').forEach(img => {
+      const old = (kept.get(img.getAttribute('src') + '|' + img.className) || []).pop();
+      if (old) img.replaceWith(old); else img.classList.add('loading');
+    });
+    app.replaceChildren(next.content);
+  }
+
+  const TABS = [['tiles', 'tiles'], ['hand', 'person'], ['market', 'coin'], ['table', 'crown']];
+  function tabBar(p, mine, chosen) {
+    const label = { tiles: 'Realm', hand: baseId(T) === 'haunted' ? 'Guests' : 'Heroes', market: 'Shop', table: 'Table' };
+    const badge = {};
+    if (mine && S.phase === 'action') {
+      const open = p.tiles.filter(x => !x.def.perk && x.def.cat !== 'relic' && !E.done(x) && !E.blockers(S, p, x).length).length;
+      if (!chosen && open) badge.tiles = open;
+      if (chosen && chosen.def.guests.length) badge.hand = `${ui.guests.length}/${chosen.def.guests.length}`;
+    }
+    if (mine && S.phase === 'buy' && (S.market.some((t, i) => E.canBuy(S, 'market', i)) || S.reserve.some((t, i) => E.canBuy(S, 'reserve', i)))) badge.market = '!';
+    if (mine && S.phase === 'buy' && p.dismissals > 0) badge.hand = '!';
+    return `<nav class="tabbar">${TABS.map(([id, icon]) => `<button class="${tab === id ? 'on' : ''}" data-act="tab" data-id="${id}" ${tab === id ? 'aria-current="page"' : ''}>
+      ${ic(icon)}<span>${label[id]}</span>${badge[id] ? `<em>${badge[id]}</em>` : ''}</button>`).join('')}</nav>`;
+  }
+
   function draw() {
     if (!S) return drawSetup();
-    document.body.className = `theme-${baseId(T)} theme-${T.id}`;
+    document.body.className = `theme-${baseId(T)} theme-${T.id} ${S.over ? '' : 'in-game'}`;
     backdrop(T);
     save();
     if (S.over) return results();
+    celebrated = false;
     const v = viewer(), p = S.players[v];
     const mine = v === S.current && !p.ai && !S.queue.length;
     const inHost = mine && S.phase === 'action';
     const chosen = p.tiles.find(t => t.uid === ui.tile);
     const open = E.EVENTS[S.round] === 'openHoliday';
+
+    // A new step brings up the pane that matters for it.
+    if (mine) {
+      const want = S.phase === 'buy' ? 'market' : chosen && chosen.def.guests.length ? 'hand' : 'tiles';
+      const key = `${S.round}:${S.current}:${S.phase}:${chosen ? chosen.uid : ''}`;
+      if (key !== tabFor) { tabFor = key; tab = want; }
+    }
 
     const picked = ui.guests.map(u => p.hand.find(g => g.uid === u)).filter(Boolean);
     const drawTile = t => {
@@ -820,11 +857,11 @@
       const short = stuck.find(b => b.kind === 'guests'), staff = stuck.find(b => b.kind === 'staff');
       const marks = { short: short && short.slots, staff: staff && staff.missing, filled: chosen === t ? E.matchSlots(t.def.guests, picked) : null };
       return tileCard(t, { marks, flag: stuck.map(blockerText).join(' · '),
-        cls: `${chosen === t ? 'chosen' : ''} ${stuck.length ? 'dim' : ''}`, action: can ? `data-act="tile" data-id="${t.uid}"` : '' });
+        cls: `${chosen === t ? 'chosen' : ''} ${stuck.length ? 'dim' : can ? 'ready' : ''}`, action: can ? `data-act="tile" data-id="${t.uid}"` : '' });
     };
     const shelves = (T.shelves || [[T.words.tiles, null]]).map(([title, cats]) =>
       `<h3>${title}</h3><div class="tiles">${p.tiles.filter(t => !cats || cats.includes(t.def.cat)).map(drawTile).join('')}</div>`).join('');
-    const myTiles = `<section id="sec-tiles" class="${inHost && !chosen ? 'focus' : ''}">${shelves}</section>`;
+    const myTiles = `<section id="sec-tiles" data-pane="tiles" class="${inHost && !chosen ? 'focus' : ''}">${shelves}</section>`;
 
     const dis = mine && S.phase === 'buy' && p.dismissals > 0;
     const shown = g => (dis && g.tier > 0 ? `<button class="send" data-act="dismiss" data-id="${g.uid}">${ic('door')}Dismiss</button>` : '');
@@ -854,35 +891,53 @@
     const logHtml = S.log.slice(-14).reverse().map(logLine).filter(Boolean).map(l => `<li>${l}</li>`).join('');
     const current = S.players[S.current];
 
-    app.innerHTML = `${rivals(v)}
+    // Cards that stay on screen slide to their new places; a change of pane deals them in.
+    const switched = lastTab !== tab;
+    const before = FX.capture(app);
+    paint(`${rivals(v)}
       ${S.humans > 1 && !p.ai ? `<div class="turnflag">${esc(p.name)}’s board</div>` : ''}
       <div class="dock">${hud(p, mine)}
-        ${mine ? (S.phase === 'action' ? hostPanel(p) : buyPanel(p)) : `<div class="hostbar"><span>${S.queue.length && !S.players[S.queue[0].player].ai ? 'Make your choice.' : `${esc(current.name)} is playing…`}</span></div>`}</div>
-      <div class="layout"><div class="board">
+        ${mine ? (S.phase === 'action' ? hostPanel(p) : buyPanel(p)) : `<div class="hostbar waiting"><span class="note">${S.queue.length && !S.players[S.queue[0].player].ai ? 'Make your choice.' : `${esc(current.name)} is playing<i class="dots"><i></i><i></i><i></i></i>`}</span></div>`}</div>
+      <div class="layout" data-tab="${tab}"><div class="board">
         ${myTiles}
-        <section id="sec-hand" class="${inHost && chosen ? 'focus' : ''}"><h3>${T.words.hand} <small>${p.hand.length} available</small></h3><div class="hand">${hand || `<span class="none">Empty. ${T.words.pass} to bring everyone back.</span>`}</div></section>
-        ${p.discard.length ? `<details ${dis ? 'open' : ''}><summary>${T.words.discard} (${p.discard.length})</summary><div class="hand">${gone}</div></details>` : ''}
-        ${market(p, mine)}
+        <div data-pane="hand"><section id="sec-hand" class="${inHost && chosen ? 'focus' : ''}"><h3>${T.words.hand} <small>${p.hand.length} available</small></h3><div class="hand">${hand || `<span class="none">Empty. ${T.words.pass} to bring everyone back.</span>`}</div></section>
+        ${p.discard.length ? `<details ${dis ? 'open' : ''}><summary>${T.words.discard} (${p.discard.length})</summary><div class="hand">${gone}</div></details>` : ''}</div>
+        <div data-pane="market">${market(p, mine)}</div>
       </div>
-      <aside>
+      <aside data-pane="table">
+        <div class="mob">${rivals(v)}</div>
         ${deckList()}
         <h3>${T.words.objectives}</h3><ul class="goals">${objectives}</ul>
         <h3>${T.words.favour} cards</h3>${favourList(p, mine)}
         <h3>Chronicle</h3><ul class="log">${logHtml}</ul>
       </aside></div>
-      ${S.lastRoll && S.lastRoll.dice.length && !S.players[S.lastRoll.player].ai ? rollPanel() : S.queue.length && !S.players[S.queue[0].player].ai ? queuePanel() : ''}`;
-    const bar = app.querySelector('.hud');
-    if (bar) document.documentElement.style.setProperty('--hudh', `${bar.offsetHeight}px`);
+      ${tabBar(p, mine, chosen)}
+      ${S.lastRoll && S.lastRoll.dice.length && !S.players[S.lastRoll.player].ai ? rollPanel() : S.queue.length && !S.players[S.queue[0].player].ai ? queuePanel() : ''}`);
+    measure();
+    if (phone() && switched && lastTab) window.scrollTo(0, scrolls[tab] || 0);
+    lastTab = tab;
+    FX.play(app, before, switched && phone());
     syncDice();
     schedule();
   }
+
+  // The fixed bars change height; the page leaves room for whatever they are now.
+  function measure() {
+    const h = sel => { const el = app.querySelector(sel); return el ? el.offsetHeight : 0; };
+    const style = document.documentElement.style;
+    style.setProperty('--hudh', `${h('.hud')}px`);
+    style.setProperty('--barh', `${h('.hostbar')}px`);
+  }
+  window.addEventListener('resize', () => { if (S && !S.over) measure(); });
+  // Pictures fade in the first time they arrive.
+  document.addEventListener('load', e => { if (e.target.classList && e.target.classList.contains('loading')) e.target.classList.remove('loading'); }, true);
 
   // ---------- guidance ----------
   // When the step changes, bring the part of the page that matters into view.
   function guide(delay) {
     if (!S || S.over) return;
     const v = viewer(), mine = v === S.current && !S.players[v].ai && !S.queue.length;
-    if (!mine) return;
+    if (!mine || phone()) return;
     const sec = S.phase === 'buy' ? 'sec-market' : ui.tile ? 'sec-hand' : 'sec-tiles';
     const key = `${S.round}:${S.current}:${sec}`;
     if (key === lastFocus) return;
@@ -898,7 +953,7 @@
   }
 
   // ---------- motion ----------
-  const calm = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const calm = FX.calm;
   const middle = el => { const r = el.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; };
   const onScreen = p => p.y > 0 && p.y < window.innerHeight && p.x > 0 && p.x < window.innerWidth;
 
@@ -949,14 +1004,14 @@
     const centre = { x: window.innerWidth / 2, y: window.innerHeight * 0.55 };
     p.hand.filter(g => !before.cards.has(g.uid)).forEach((g, i, all) => {
       const card = document.querySelector(`#sec-hand [data-guest="${g.uid}"]`);
-      const counter = document.getElementById('hud-hand') || document.getElementById('sec-hand');
+      const counter = (phone() && tab !== 'hand' ? document.querySelector('.tabbar [data-id="hand"]') : null) || document.getElementById('sec-hand');
       if (!counter) return;
       const spot = card && middle(card);
       const ghost = document.createElement('div');
-      ghost.innerHTML = guestCard(g);
+      ghost.innerHTML = guestCard(Object.assign({}, g, { uid: 0 }));
       const hold = { x: centre.x + (i - (all.length - 1) / 2) * Math.min(176, window.innerWidth / (all.length + 0.5)), y: centre.y };
-      fly(ghost, { x: centre.x, y: 0 }, spot && onScreen(spot) ? spot : middle(counter), { delay: i * 160, ms: 1500, hold,
-        done: () => { bump(document.getElementById('hud-hand')); bump(document.querySelector(`#sec-hand [data-guest="${g.uid}"]`)); } });
+      fly(ghost, { x: centre.x, y: 0 }, spot && spot.x && onScreen(spot) ? spot : middle(counter), { delay: i * 160, ms: 1500, hold,
+        done: () => { bump(document.querySelector('.tabbar [data-id="hand"]')); bump(document.querySelector(`#sec-hand [data-guest="${g.uid}"]`)); } });
       time = Math.max(time, 1500 + i * 160);
     });
     p.tiles.filter(t => !before.tiles.has(t.uid)).forEach(t => bump(document.querySelector(`#sec-tiles [data-tile="${t.uid}"]`)));
@@ -964,18 +1019,43 @@
   }
 
   // A shower of embers (or gold) where something good happened.
-  function burst(origin, count = 22) {
-    if (!origin || calm()) return;
-    for (let i = 0; i < count; i++) {
-      const dot = document.createElement('i');
-      dot.className = 'spark';
-      document.body.appendChild(dot);
-      const angle = (i / count) * Math.PI * 2 + Math.random() * 0.6, reach = 50 + Math.random() * 110;
-      const at = (r, drop, scale) => `translate(${origin.x + Math.cos(angle) * r}px, ${origin.y + Math.sin(angle) * r + drop}px) scale(${scale})`;
-      const a = dot.animate([{ transform: at(0, 0, 0.4), opacity: 1 }, { transform: at(reach, -10, 1.2), opacity: 1, offset: 0.55 }, { transform: at(reach * 1.15, 40, 0.2), opacity: 0 }],
-        { duration: 700 + Math.random() * 500, easing: 'cubic-bezier(.15,.7,.4,1)', fill: 'both' });
-      a.onfinish = () => dot.remove();
+  function burst(origin, count = 26) {
+    if (origin) FX.burst(origin.x, origin.y, count);
+  }
+
+  // Short news at the top of the screen: what you gained, what the others did.
+  function toast(html, cls = '', ms = 3200) {
+    let box = document.querySelector('.toasts');
+    if (!box) {
+      box = document.createElement('div');
+      box.className = 'toasts';
+      box.setAttribute('role', 'status');
+      document.body.appendChild(box);
     }
+    const el = document.createElement('div');
+    el.className = `toast ${cls}`;
+    el.innerHTML = html;
+    box.appendChild(el);
+    while (box.children.length > 2) box.firstElementChild.remove();
+    const away = () => { el.classList.add('leaving'); setTimeout(() => el.remove(), 300); };
+    el.addEventListener('click', away);
+    setTimeout(away, ms);
+  }
+  const clearToasts = () => document.querySelectorAll('.toasts, .herald, .flyer').forEach(el => el.remove());
+
+  function report(last) {
+    if (!S || S.over) return;
+    const from = last ? S.log.lastIndexOf(last) + 1 : 0;
+    S.log.slice(from).forEach(e => {
+      if (e.player === undefined || e.type === 'fairPay') return;
+      if (S.players[e.player].ai) {
+        const line = logLine(e);
+        if (line && e.type !== 'pass') toast(line, 'rival-news');
+      } else if (e.type === 'host' && !e.roll) {
+        const r = e.rewards;
+        toast(`<b>${esc(T.tiles[e.tile])}</b> ${effects({ money: r.money - r.cost, rep: r.rep + r.bonus - r.repLoss, draw: r.draw, invite: r.invite, noble: r.noble, recruits: r.recruit })}`, 'reward');
+      }
+    });
   }
 
   // A title card sweeps across when a new round starts.
@@ -989,30 +1069,43 @@
     card.innerHTML = `${court ? tic('courtship') : ev ? ic(EVENT_ICONS[ev]) : ''}<b>Round ${S.round}</b>
       <span>${court ? `${T.words.courtship} tonight` : ev ? T.events[ev][0] : `${Math.max(0, 16 - S.round)} to go`}</span>`;
     document.body.appendChild(card);
+    FX.sfx('round');
     card.addEventListener('animationend', () => card.remove());
   }
 
   // Run a change to the game, redraw, then show what it did.
+  const CUES = { tile: 'select', suggest: 'select', cancel: 'unselect', host: 'host', buy: 'buy', start: 'open', resume: 'open', dismiss: 'unselect' };
   function perform(change, origin, act) {
     const before = snapshot(), round = S && !S.over ? S.round : null;
+    const last = S && !S.over ? S.log[S.log.length - 1] : null, picks = ui.guests.length;
     change();
     draw();
-    if (act === 'host' || act === 'buy') burst(origin);
+    if (act) {
+      FX.sfx(act === 'guest' ? (ui.guests.length > picks ? 'select' : 'unselect') : CUES[act] || 'tap');
+      FX.buzz(act === 'host' ? [20, 40, 30] : 9);
+    }
+    if (round !== null) report(last);
+    if (act === 'host' && origin) { burst(origin, 40); FX.embers(origin.x - 90, origin.y - 40, 180, 120, 36); }
+    if (act === 'buy') burst(origin);
     if (S && !S.over && S.round !== round) herald();
-    guide(animate(before, origin));
+    const ran = animate(before, origin);
+    const now = snapshot();
+    if (before && now && before.v === now.v && now.money > before.money && origin) { FX.coins(origin.x, origin.y); setTimeout(() => FX.sfx('coin'), 250); }
+    guide(ran);
   }
 
   function schedule() {
     clearTimeout(timer);
-    if (!S || S.over || document.querySelector('.lightbox')) return;
+    if (!S || S.over || FX.busy()) return;
     const who = S.queue.length ? S.players[S.queue[0].player] : S.players[S.current];
-    if (who.ai) timer = setTimeout(() => perform(() => AI.step(S), null), 550);
+    if (who.ai) timer = setTimeout(() => perform(() => AI.step(S), null), 650);
   }
 
   function save() {
     try { localStorage.setItem(SAVE, JSON.stringify({ theme: T.id, state: S })); } catch (e) { /* private mode */ }
   }
   function resume() {
+    tabFor = ''; lastTab = '';
     const data = JSON.parse(localStorage.getItem(SAVE));
     S = data.state; T = themeFor(data.theme);
     // Objectives carry functions in Content, not in state, so a plain copy is enough.
@@ -1054,12 +1147,12 @@
         p.hand.forEach(g => { if (g.tier === 0) g.house = p.house; });
       });
       ui = fresh();
-      lastFocus = '';
+      lastFocus = ''; tabFor = ''; lastTab = '';
       window.scrollTo(0, 0);
     },
     resume,
-    menu: () => { clearTimeout(timer); S = null; },
-    quit: () => { try { localStorage.removeItem(SAVE); } catch (e) { /* private mode */ } clearTimeout(timer); S = null; },
+    home: () => { clearTimeout(timer); clearToasts(); S = null; window.scrollTo(0, 0); },
+    quit: () => { try { localStorage.removeItem(SAVE); } catch (e) { /* private mode */ } clearTimeout(timer); clearToasts(); S = null; window.scrollTo(0, 0); },
     tile: id => {
       ui = fresh();
       ui.tile = +id;
@@ -1103,30 +1196,101 @@
   };
 
   // Full-size picture. The computer players wait while it is open.
-  function zoom(id, name, flip) {
+  function lightbox(html, cls = '') {
     clearTimeout(timer);
     const box = document.createElement('div');
-    box.className = `lightbox ${flip ? 'flip' : ''}`;
+    box.className = `lightbox ${cls}`;
+    box.innerHTML = html;
+    const close = FX.overlay(box, () => schedule());
+    box.addEventListener('click', close);
+    FX.sfx('open');
+    return box;
+  }
+  function zoom(id, name, flip) {
     const theme = T || themeFor(setup.theme);
     const base = id.endsWith('-done') ? artSrc(id.slice(0, -5), theme) : '';
-    box.innerHTML = `<figure><img src="${artSrc(id, theme)}" alt="${esc(name)}" ${base ? `data-then="${base}"` : ''} onerror="if(this.dataset.then){this.src=this.dataset.then;this.dataset.then='';}else this.replaceWith('Not painted yet')"><figcaption>${esc(name)}</figcaption></figure>`;
-    const close = () => { box.remove(); document.removeEventListener('keydown', esckey); schedule(); };
-    const esckey = e => { if (e.key === 'Escape') close(); };
-    box.addEventListener('click', close);
-    document.addEventListener('keydown', esckey);
-    document.body.appendChild(box);
+    lightbox(`<figure><img src="${artSrc(id, theme)}" alt="${esc(name)}" ${base ? `data-then="${base}"` : ''} onerror="if(this.dataset.then){this.src=this.dataset.then;this.dataset.then='';}else this.replaceWith('Not painted yet')"><figcaption>${esc(name)}</figcaption></figure>`, flip ? 'flip' : '');
+  }
+  // Hold a card to read it large.
+  function inspect(card) {
+    const copy = card.cloneNode(true);
+    ['data-act', 'data-key', 'data-id'].forEach(a => copy.removeAttribute(a));
+    copy.classList.remove('chosen', 'dim', 'pick', 'ready', 'buyable', 'gone');
+    copy.querySelectorAll('.zoom, .send, .tick, .flag').forEach(el => el.remove());
+    lightbox('<figure class="bigcard"></figure>', 'cardview').querySelector('.bigcard').appendChild(copy);
+  }
+  FX.longPress(app, '.tile, .guest, .house', el => (el.classList.contains('house') ? zoom(`${el.dataset.id}-famHead`, el.querySelector('b').textContent) : inspect(el)));
+
+  // ---------- sheets ----------
+  // A panel that slides up from the bottom: menu, calendar, resting, confirmations.
+  let closeSheet = null;
+  function sheet(title, html) {
+    if (closeSheet) closeSheet();
+    clearTimeout(timer);
+    const box = document.createElement('div');
+    box.className = 'sheet';
+    box.innerHTML = `<div class="panel" role="dialog" aria-modal="true" aria-label="${esc(title)}"><i class="grip"></i><header><h2>${title}</h2><button class="shut" data-shut aria-label="Close">✕</button></header><div class="body">${html}</div></div>`;
+    const close = FX.overlay(box, () => { if (closeSheet === close) closeSheet = null; schedule(); });
+    closeSheet = close;
+    box.addEventListener('click', ev => { if (ev.target === box || ev.target.closest('[data-shut]')) close(); });
+    FX.sfx('open');
   }
 
-  app.addEventListener('click', ev => {
+  const HOWTO = () => {
+    const w = T ? T.words : DEFAULTS;
+    const guests = w.guests, guest = w.guest, host = T ? w.host : 'Host', pass = T ? w.pass.toLowerCase() : 'rest';
+    return `<ol class="howto">
+      <li><b>Pick one of your tiles.</b> It shows the servants and ${guests} it needs, and what it pays.</li>
+      <li><b>Choose ${guests}</b> from your hand. Cards that cannot join say why.</li>
+      <li><b>${host}.</b> Collect the rewards. A tile turns to its better side the first time.</li>
+      <li><b>Shop</b> for one new tile, then end your turn.</li>
+      <li><b>Or ${pass}</b> to bring every ${guest} and servant back.</li>
+      <li>A used servant is back two of your turns later. After sixteen rounds, most victory points wins.</li></ol>
+      <p><small>Hold any card to read it large. The arrows on a tile show its other side.</small></p>`;
+  };
+  const toggle = (act, label, on) => `<button class="opt" data-act="${act}" role="switch" aria-checked="${on}"><span>${label}</span><i class="switch ${on ? 'on' : ''}"></i></button>`;
+  const menuBody = () => {
+    const theme = S ? T : window.Themes[setup.theme];
+    return `${toggle('sound', 'Sound', FX.prefs.sound)}${toggle('haptics', 'Vibration', FX.prefs.haptics)}
+      ${S ? `<button class="opt" data-act="nextArt"><span>Art style</span><em>${artStyle(theme)[1]}</em></button>` : ''}
+      <button class="opt" data-act="howto"><span>How to play</span><em>›</em></button>
+      ${S ? '<button class="opt" data-act="home"><span>Main menu</span><em>game is saved</em></button>' : ''}`;
+  };
+  const refreshMenu = () => { const body = document.querySelector('.sheet .body'); if (body) body.innerHTML = menuBody(); };
+
+  // Things that open or close a panel and leave the game as it is.
+  const views = {
+    menu: () => sheet(S ? 'Paused' : 'Settings', menuBody()),
+    howto: () => { const body = document.querySelector('.sheet .body'); if (body) body.innerHTML = HOWTO(); },
+    sound: () => { FX.set('sound', !FX.prefs.sound); FX.sfx('select'); refreshMenu(); },
+    haptics: () => { FX.set('haptics', !FX.prefs.haptics); FX.buzz(30); refreshMenu(); },
+    calendar: () => sheet(`Round ${S.round} of 16`, `<div class="cal">${roundInfo()}</div>`),
+    restSheet: () => sheet(T.words.pass, `<p>${T.words.passHelp}</p><div class="stack">${passButtons()}${borrowButton(E.player(S))}</div>`),
+    askStart: () => sheet('Start over?', '<p>Your saved game will be replaced.</p><div class="stack"><button class="primary" data-act="start">Start a new game</button><button data-shut>Keep my game</button></div>'),
+    tab: id => {
+      if (id === tab) return window.scrollTo({ top: 0, behavior: calm() ? 'auto' : 'smooth' });
+      scrolls[tab] = window.scrollY;
+      tab = id;
+      FX.sfx('tab'); FX.buzz(7);
+      draw();
+    },
+  };
+  // Acts that may be picked from inside a sheet, which then closes.
+  const LEAVES_SHEET = new Set(['pass', 'borrow', 'start', 'home', 'nextArt']);
+
+  document.addEventListener('click', ev => {
     const el = ev.target.closest('[data-act]');
-    if (!el) return;
-    if (el.dataset.act === 'zoom') return zoom(el.dataset.id, el.dataset.name, !!el.dataset.flip);
+    if (!el || !el.closest('#app, .sheet')) return;
+    const act = el.dataset.act;
+    if (act === 'zoom') return zoom(el.dataset.id, el.dataset.name, !!el.dataset.flip);
     if (el.disabled) return;
+    if (views[act]) { if (act !== 'tab') FX.buzz(7); return views[act](el.dataset.id, el); }
     // Rewards rise from the tile being used; anything else from the thing clicked.
-    const from = el.dataset.act === 'host' ? document.querySelector(`[data-tile="${ui.tile}"]`) : el;
+    const from = act === 'host' ? document.querySelector(`#sec-tiles [data-tile="${ui.tile}"]`) : el;
     let origin = from && middle(from);
-    if (origin && !onScreen(origin)) origin = middle(el);
-    perform(() => acts[el.dataset.act](el.dataset.id, el), origin, el.dataset.act);
+    if (!origin || !origin.x || !onScreen(origin)) origin = middle(el);
+    if (closeSheet && LEAVES_SHEET.has(act)) closeSheet();
+    perform(() => acts[act](el.dataset.id, el), origin, act);
   });
 
   // For the card editor: a tile, either side, as an HTML string.
